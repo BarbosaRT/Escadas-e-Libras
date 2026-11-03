@@ -97,8 +97,22 @@ public class RoletaLibras : MonoBehaviour,
     private bool temAlvo, arrastando, aguardandoParar, construido;
     private int ultimoIndice = -1;
     private float ultimoAnguloPonteiro;
+    private bool interagivel = true;
+    private CanvasGroup grupoCanvas;
 
-    public bool Interagivel { get; set; } = true;
+    /// <summary>
+    /// Quando falso, a roleta ignora toques E deixa de bloquear o raycast (não atrapalha
+    /// o toque no que estiver atrás dela, como o tabuleiro).
+    /// </summary>
+    public bool Interagivel
+    {
+        get => interagivel;
+        set
+        {
+            interagivel = value;
+            if (grupoCanvas != null) grupoCanvas.blocksRaycasts = value;
+        }
+    }
     public int[] Ordem => (int[])ordem.Clone();
 
     /// <summary>Número que está na posição de seleção agora.</summary>
@@ -114,6 +128,10 @@ public class RoletaLibras : MonoBehaviour,
     private void Awake()
     {
         rt = GetComponent<RectTransform>();
+
+        grupoCanvas = GetComponent<CanvasGroup>();
+        if (grupoCanvas == null) grupoCanvas = gameObject.AddComponent<CanvasGroup>();
+        grupoCanvas.blocksRaycasts = interagivel;
 
         // Precisa de um Graphic para receber toque/mouse.
         if (GetComponent<Graphic>() == null)

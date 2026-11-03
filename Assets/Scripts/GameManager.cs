@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 public enum EstadoPartida
@@ -9,23 +10,26 @@ public enum EstadoPartida
     Preparando,        // montando o turno (cores, outline, roleta fora da tela)
     RoletaEntrando,    // roleta deslizando pelo canto esquerdo
     AguardandoGiro,    // jogador da vez pode girar a roleta
-    AguardandoJogada,  // número sorteado; jogador seleciona casas e confirma (a implementar)
+    AguardandoJogada,  // número sorteado; jogador seleciona as casas e confirma
+    MovendoPeca,       // peça caminhando pelas casas selecionadas
     TrocandoTurno,     // roleta saindo e passando a vez
     FimDeJogo
 }
 
 /// <summary>
-/// Gerencia o fluxo da partida de Escadas &amp; Libras (primeira parte):
+/// Gerencia o fluxo da partida de Escadas &amp; Libras:
 ///
 /// 1. Mostra de quem é a vez (gradiente na borda da tela e outline na peça).
 /// 2. A roleta entra deslizando pela esquerda, com a ordem dos números sorteada.
 /// 3. O jogador gira a roleta e o número sorteado é registrado.
-/// 4. O jogador faz sua jogada no tabuleiro (A IMPLEMENTAR) e a vez passa para o outro.
+/// 4. O jogador seleciona as casas no tabuleiro e aperta Confirmar.
+/// 5. A peça caminha pelas casas selecionadas e a vez passa para o outro jogador.
 ///
-/// Pontos de integração para o tabuleiro:
-///   - Evento OnNumeroSorteado(jogador, numero): libera a seleção de casas.
-///   - Método FinalizarJogada(): chame quando a jogada terminou (peça já se moveu).
-///   - Método DeclararVencedor(jogador): chame quando alguém alcançar a casa final.
+/// Pontos de integração para o que ainda falta (acerto/erro, escadas, trampolins):
+///   - OnJogadaConfirmada(jogador, casasSelecionadas, acertou): momento do feedback de acerto/erro.
+///   - Tabuleiro.PecaChegouNaCasa: a peça pousou em uma casa (para escadas, trampolins, sons).
+///   - FinalizarJogada(): passa a vez (já é chamado ao fim do movimento).
+///   - DeclararVencedor(jogador): já é chamado quando a peça chega à casa final.
 /// </summary>
 public class GameManager : MonoBehaviour
 {
@@ -43,23 +47,30 @@ public class GameManager : MonoBehaviour
     [SerializeField] private PecaJogador[] pecas = new PecaJogador[2];
     [SerializeField] private BordaTurnoUI bordaTurno;
 
+    [Header("Tabuleiro")]
+    [Tooltip("Sem tabuleiro, o botão Confirmar apenas passa a vez (modo provisório).")]
+    [SerializeField] private Tabuleiro tabuleiro;
+    [Tooltip("Botão de confirmar a jogada. Fica visível só enquanto o jogador escolhe as casas.")]
+    [SerializeField, FormerlySerializedAs("botaoFinalizarProvisorio")] private Button botaoConfirmar;
+
     [Header("Roleta")]
     [SerializeField] private RoletaLibras roleta;
     [SerializeField] private PainelDeslizante painelRoleta;
     [Tooltip("Sorteia uma nova ordem dos números a cada turno. Desligado: só no início da partida.")]
     [SerializeField] private bool embaralharACadaTurno = true;
-    [Tooltip("Esconde a roleta logo após o sorteio. Desligado: ela fica na tela até o fim da jogada.")]
-    [SerializeField] private bool esconderRoletaAposSorteio = false;
+    [Tooltip("Tempo que a roleta fica na tela depois do sorteio (para o jogador ver o sinal) antes de sair do caminho.")]
     [SerializeField] private float atrasoAntesDeEsconder = 1.5f;
 
     [Header("Fluxo")]
     [SerializeField] private float pausaEntreTurnos = 0.4f;
-    [Tooltip("PROVISÓRIO: botão que simula a jogada concluída. Remova quando o tabuleiro estiver pronto.")]
-    [SerializeField] private Button botaoFinalizarProvisorio;
 
     // ---------- Eventos para o resto do jogo ----------
     public event Action<Jogador> OnTurnoIniciado;
     public event Action<Jogador, int> OnNumeroSorteado;
+
+    /// <summary>Jogador confirmou: (jogador, casas selecionadas, acertou a quantidade do número sorteado).</summary>
+    public event Action<Jogador, int, bool> OnJogadaConfirmada;
+
     public event Action<Jogador> OnJogadaFinalizada;
     public event Action<Jogador> OnVitoria;
 
@@ -71,6 +82,19 @@ public class GameManager : MonoBehaviour
 
     /// <summary>Número sorteado no turno atual (-1 se ainda não girou).</summary>
     public int NumeroSorteado { get; private set; } = -1;
+
+    /// <summary>
+    /// Quantas casas o jogador deveria selecionar. Não é preciso tirar o valor exato para chegar
+    /// ao fim: se faltam menos casas que o número sorteado, o certo é selecionar até a casa final.
+    /// </summary>
+    public int QuantidadeEsperada
+    {
+        get
+        {
+            if (tabuleiro == null || NumeroSorteado < 0 || JogadorAtual == null) return 0;
+            return Mathf.Min(NumeroSorteado, tabuleiro.CasaFinal - JogadorAtual.casaAtual);
+        }
+    }
 
     private readonly List<Jogador> jogadores = new List<Jogador>();
     private int indiceAtual;
@@ -94,13 +118,15 @@ public class GameManager : MonoBehaviour
         if (Instance != this) return;
 
         if (roleta != null) roleta.aoParar.AddListener(OnRoletaParou);
-        if (botaoFinalizarProvisorio != null) botaoFinalizarProvisorio.onClick.AddListener(FinalizarJogada);
+        if (botaoConfirmar != null) botaoConfirmar.onClick.AddListener(ConfirmarJogada);
+        if (tabuleiro != null) tabuleiro.QuantidadeSelecionadaMudou += AoQuantidadeSelecionadaMudar;
     }
 
     private void OnDisable()
     {
         if (roleta != null) roleta.aoParar.RemoveListener(OnRoletaParou);
-        if (botaoFinalizarProvisorio != null) botaoFinalizarProvisorio.onClick.RemoveListener(FinalizarJogada);
+        if (botaoConfirmar != null) botaoConfirmar.onClick.RemoveListener(ConfirmarJogada);
+        if (tabuleiro != null) tabuleiro.QuantidadeSelecionadaMudou -= AoQuantidadeSelecionadaMudar;
     }
 
     private void OnDestroy()
@@ -129,7 +155,7 @@ public class GameManager : MonoBehaviour
 
     /// <summary>
     /// Começa (ou recomeça) a partida com os MESMOS nomes e cores (GDD 5.8: "jogar de novo").
-    /// O Jogador 1 sempre começa.
+    /// O Jogador 1 sempre começa e as peças voltam ao ponto de partida.
     /// </summary>
     public void ReiniciarPartida()
     {
@@ -140,29 +166,48 @@ public class GameManager : MonoBehaviour
         indiceAtual = 0;
         roletaJaEmbaralhada = false;
 
+        if (tabuleiro != null) tabuleiro.ResetarPartida(jogadores);
+
         roleta.Interagivel = false;
         painelRoleta.EsconderImediato();
-        if (botaoFinalizarProvisorio != null) botaoFinalizarProvisorio.gameObject.SetActive(false);
+        if (botaoConfirmar != null) botaoConfirmar.gameObject.SetActive(false);
 
         StartCoroutine(RotinaIniciarTurno());
     }
 
     /// <summary>
-    /// Chame quando a jogada do jogador atual terminou (peça já se moveu e escadas/trampolins
-    /// foram resolvidos). Passa a vez para o próximo jogador.
+    /// Chamado pelo botão Confirmar. Se a seleção é válida, a peça caminha pelas casas escolhidas.
     /// </summary>
-    public void FinalizarJogada()
+    public void ConfirmarJogada()
     {
         if (Estado != EstadoPartida.AguardandoJogada) return;
 
+        // Sem tabuleiro ligado: comportamento provisório, só passa a vez.
+        if (tabuleiro == null)
+        {
+            FinalizarJogada();
+            return;
+        }
+
+        if (!PodeConfirmar()) return;
+
+        CancelarEsconderRoleta();
+        if (botaoConfirmar != null) botaoConfirmar.gameObject.SetActive(false);
+
+        StartCoroutine(RotinaExecutarJogada());
+    }
+
+    /// <summary>
+    /// Passa a vez para o próximo jogador (peça já se moveu e os efeitos foram resolvidos).
+    /// </summary>
+    public void FinalizarJogada()
+    {
+        if (Estado != EstadoPartida.AguardandoJogada && Estado != EstadoPartida.MovendoPeca) return;
+
         Estado = EstadoPartida.TrocandoTurno;
 
-        if (rotinaEsconderRoleta != null)
-        {
-            StopCoroutine(rotinaEsconderRoleta);
-            rotinaEsconderRoleta = null;
-        }
-        if (botaoFinalizarProvisorio != null) botaoFinalizarProvisorio.gameObject.SetActive(false);
+        CancelarEsconderRoleta();
+        if (botaoConfirmar != null) botaoConfirmar.gameObject.SetActive(false);
 
         OnJogadaFinalizada?.Invoke(JogadorAtual);
 
@@ -182,7 +227,8 @@ public class GameManager : MonoBehaviour
         Estado = EstadoPartida.FimDeJogo;
 
         roleta.Interagivel = false;
-        if (botaoFinalizarProvisorio != null) botaoFinalizarProvisorio.gameObject.SetActive(false);
+        if (tabuleiro != null) tabuleiro.CancelarSelecao();
+        if (botaoConfirmar != null) botaoConfirmar.gameObject.SetActive(false);
         StartCoroutine(painelRoleta.Esconder());
 
         OnVitoria?.Invoke(vencedor);
@@ -231,6 +277,8 @@ public class GameManager : MonoBehaviour
         NumeroSorteado = -1;
         Jogador jogador = JogadorAtual;
 
+        if (tabuleiro != null) tabuleiro.CancelarSelecao();
+
         AtualizarIndicadoresDeTurno();
         OnTurnoIniciado?.Invoke(jogador);
 
@@ -270,12 +318,18 @@ public class GameManager : MonoBehaviour
         JogadorAtual.ultimoNumero = numero;
         Estado = EstadoPartida.AguardandoJogada;
 
-        if (botaoFinalizarProvisorio != null) botaoFinalizarProvisorio.gameObject.SetActive(true);
+        // Libera a seleção de casas, com os tiles acendendo na cor do jogador.
+        if (tabuleiro != null) tabuleiro.IniciarSelecao(JogadorAtual);
+
+        if (botaoConfirmar != null)
+        {
+            botaoConfirmar.gameObject.SetActive(true);
+            botaoConfirmar.interactable = PodeConfirmar();
+        }
 
         OnNumeroSorteado?.Invoke(JogadorAtual, numero);
 
-        if (esconderRoletaAposSorteio)
-            rotinaEsconderRoleta = StartCoroutine(RotinaEsconderRoletaAposSorteio());
+        rotinaEsconderRoleta = StartCoroutine(RotinaEsconderRoletaAposSorteio());
     }
 
     private IEnumerator RotinaEsconderRoletaAposSorteio()
@@ -288,6 +342,53 @@ public class GameManager : MonoBehaviour
         rotinaEsconderRoleta = null;
     }
 
+    // ---------- Jogada ----------
+    private IEnumerator RotinaExecutarJogada()
+    {
+        Estado = EstadoPartida.MovendoPeca;
+        Jogador jogador = JogadorAtual;
+
+        int selecionadas = tabuleiro.QuantidadeSelecionada;
+        bool acertou = selecionadas == QuantidadeEsperada;
+
+        // Aqui entrarão o feedback de acerto/erro (partículas, trampolim de erro, vibração).
+        OnJogadaConfirmada?.Invoke(jogador, selecionadas, acertou);
+
+        // Libera a visão do tabuleiro enquanto a peça anda.
+        StartCoroutine(painelRoleta.Esconder());
+
+        yield return tabuleiro.ExecutarMovimento(jogador);
+
+        if (jogador.casaAtual >= tabuleiro.CasaFinal)
+        {
+            DeclararVencedor(jogador);
+            yield break;
+        }
+
+        FinalizarJogada();
+    }
+
+    /// <summary>Confirmar só é possível com pelo menos 1 casa selecionada (ou se o número sorteado foi 0).</summary>
+    private bool PodeConfirmar()
+    {
+        if (tabuleiro == null) return true;
+        return tabuleiro.QuantidadeSelecionada > 0 || QuantidadeEsperada == 0;
+    }
+
+    private void AoQuantidadeSelecionadaMudar(int quantidade)
+    {
+        if (botaoConfirmar != null && Estado == EstadoPartida.AguardandoJogada)
+            botaoConfirmar.interactable = PodeConfirmar();
+    }
+
+    private void CancelarEsconderRoleta()
+    {
+        if (rotinaEsconderRoleta == null) return;
+
+        StopCoroutine(rotinaEsconderRoleta);
+        rotinaEsconderRoleta = null;
+    }
+
     // ---------- Representação visual do turno ----------
     private void AtualizarIndicadoresDeTurno()
     {
@@ -296,7 +397,6 @@ public class GameManager : MonoBehaviour
         for (int i = 0; i < jogadores.Count; i++)
         {
             bool ativo = i == indiceAtual;
-
             if (pecas != null && i < pecas.Length && pecas[i] != null) pecas[i].DefinirDestaque(ativo);
         }
     }

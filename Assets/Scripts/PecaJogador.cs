@@ -1,12 +1,29 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
 using UnityEngine;
+#if UNITY_EDITOR
+using UnityEditor;
+#endif
 
 /// <summary>
 /// Peça (boneco) de um jogador no tabuleiro.
 /// - Pinta o corpo com a cor do jogador (funciona com SpriteRenderer 2D e com Renderers 3D).
 /// - Mostra um outline pulsante quando é a vez deste jogador (GDD 2.1).
+/// - Caminha de casa em casa dando pulinhos e balançando de um lado para o outro.
+/// - Usa um PONTO DOS PÉS como pivot: é ele que pousa no centro de cada casa, e o balanço e a
+///   esticada giram em torno dele (a peça "gira nos pés", não no centro do sprite).
+///
+/// A posição inicial da peça é onde você a deixou na cena. Não coloque Collider na peça,
+/// senão ela pode bloquear o toque nos tiles.
 /// </summary>
 public class PecaJogador : MonoBehaviour
 {
+    [Header("Pivot (pés da peça)")]
+    [Tooltip("Objeto (de preferência filho da peça) posicionado nos pés. Ele pousa no centro de cada casa e é o pivot do balanço. Vazio = usa a origem da peça.")]
+    [SerializeField] private Transform pontoDosPes;
+    [SerializeField] private float tamanhoGizmo = 0.08f;
+
     [Header("Corpo (será pintado com a cor do jogador)")]
     [SerializeField] private Renderer[] renderersCorpo;
 
@@ -19,7 +36,33 @@ public class PecaJogador : MonoBehaviour
     [SerializeField] private float velocidadePulso = 3f;
     [SerializeField, Range(0f, 0.3f)] private float amplitudePulso = 0.06f;
 
+    [Header("Movimento pelo tabuleiro")]
+    [Tooltip("Tempo de cada passo (de uma casa para a seguinte).")]
+    [SerializeField] private float duracaoPasso = 0.35f;
+    [SerializeField] private float pausaEntrePassos = 0.05f;
+    [Tooltip("Altura do pulinho, em unidades do mundo. Ajuste conforme a escala do seu tabuleiro.")]
+    [SerializeField] private float alturaPulo = 0.25f;
+    [SerializeField] private Vector3 eixoPulo = Vector3.up;
+    [Tooltip("Inclinação máxima para cada lado durante o passo, em graus.")]
+    [SerializeField] private float anguloBalanco = 12f;
+    [Tooltip("Eixo do balanço. Em jogo 2D use Z (0, 0, 1).")]
+    [SerializeField] private Vector3 eixoBalanco = Vector3.forward;
+    [Tooltip("Quantas oscilações (esquerda-direita) em cada passo.")]
+    [SerializeField, Range(0.5f, 3f)] private float balancosPorPasso = 1f;
+    [Tooltip("Estica a peça no ar e achata ao pousar. 0 = sem efeito.")]
+    [SerializeField, Range(0f, 0.3f)] private float esticarNoPulo = 0.1f;
+
+    [Header("Ao dividir a casa com outro jogador")]
+    [Tooltip("Duração do pequeno deslize quando a peça abre espaço ou volta para o centro da casa.")]
+    [SerializeField] private float duracaoDeslize = 0.3f;
+
+    /// <summary>Quanto do pulinho/esticada é usado no deslize (comparado a um passo normal).</summary>
+    private const float FatorDoDeslize = 0.4f;
+
     public Jogador Jogador { get; private set; }
+
+    /// <summary>Posição dos pés no ponto de partida (onde a peça foi colocada na cena).</summary>
+    public Vector3 PosicaoInicialDosPes { get; private set; }
 
     private static readonly int IdCor = Shader.PropertyToID("_Color");
     private static readonly int IdBaseColor = Shader.PropertyToID("_BaseColor");
@@ -28,9 +71,20 @@ public class PecaJogador : MonoBehaviour
     private Vector3 escalaOutlineBase = Vector3.one;
     private bool destacada;
 
+    private Quaternion rotacaoBase;
+    private Vector3 escalaBase;
+    private Vector3 pesLocal; // posição dos pés no espaço local da peça (sem escala)
+    private Coroutine rotinaDeslize;
+
     private void Awake()
     {
         bloco = new MaterialPropertyBlock();
+
+        rotacaoBase = transform.rotation;
+        escalaBase = transform.localScale;
+
+        pesLocal = pontoDosPes != null ? transform.InverseTransformPoint(pontoDosPes.position) : Vector3.zero;
+        PosicaoInicialDosPes = PosicaoDosPes();
 
         if (objetoOutline != null)
         {
@@ -46,6 +100,8 @@ public class PecaJogador : MonoBehaviour
         float pulso = 1f + Mathf.Sin(Time.unscaledTime * velocidadePulso) * amplitudePulso;
         objetoOutline.transform.localScale = escalaOutlineBase * pulso;
     }
+
+    // ---------- Jogador / aparência ----------
 
     /// <summary>Liga esta peça a um jogador e aplica a cor dele.</summary>
     public void Configurar(Jogador jogador)
@@ -68,6 +124,141 @@ public class PecaJogador : MonoBehaviour
         if (!ativo) objetoOutline.transform.localScale = escalaOutlineBase;
     }
 
+    // ---------- Posição dos pés ----------
+
+    /// <summary>Posição atual dos pés da peça no mundo.</summary>
+    public Vector3 PosicaoDosPes() => transform.position + DeslocamentoDosPes(transform.rotation, transform.localScale);
+
+    /// <summary>Distância (no mundo) da origem da peça até os pés, para uma rotação e escala dadas.</summary>
+    private Vector3 DeslocamentoDosPes(Quaternion rotacao, Vector3 escalaLocal)
+    {
+        Vector3 escalaPai = transform.parent != null ? transform.parent.lossyScale : Vector3.one;
+        return rotacao * Vector3.Scale(pesLocal, Vector3.Scale(escalaLocal, escalaPai));
+    }
+
+    /// <summary>
+    /// Posiciona a peça de modo que os PÉS fiquem em "posChao", com rotação e escala aplicadas
+    /// em torno dos pés. "arco" (0 a 1) é a altura do pulo; "fatorAltura" reduz o efeito.
+    /// </summary>
+    private void AplicarPose(Vector3 posChao, float arco, float fatorAltura, float balancoGraus)
+    {
+        Quaternion rotacao = Quaternion.AngleAxis(balancoGraus, eixoBalanco) * rotacaoBase;
+
+        float esticar = arco * esticarNoPulo * fatorAltura;
+        Vector3 escala = new Vector3(
+            escalaBase.x * (1f - esticar * 0.5f),
+            escalaBase.y * (1f + esticar),
+            escalaBase.z);
+
+        Vector3 pes = posChao + eixoPulo.normalized * (arco * alturaPulo * fatorAltura);
+
+        transform.SetPositionAndRotation(pes - DeslocamentoDosPes(rotacao, escala), rotacao);
+        transform.localScale = escala;
+    }
+
+    // ---------- Movimento ----------
+
+    /// <summary>Volta a peça para o ponto de partida (onde foi colocada na cena).</summary>
+    public void IrParaInicio()
+    {
+        PararDeslize();
+        AplicarPose(PosicaoInicialDosPes, 0f, 0f, 0f);
+    }
+
+    /// <summary>
+    /// Caminha por cada destino (posição dos PÉS), um passo por vez, com pulinho e balanço lateral.
+    /// "aoIniciarPasso" e "aoChegar" recebem o índice (0, 1, 2...) do passo.
+    /// Use com "yield return".
+    /// </summary>
+    public IEnumerator CaminharPor(IReadOnlyList<Vector3> destinos, Action<int> aoChegar = null, Action<int> aoIniciarPasso = null)
+    {
+        PararDeslize();
+
+        for (int i = 0; i < destinos.Count; i++)
+        {
+            aoIniciarPasso?.Invoke(i);
+
+            Vector3 inicio = PosicaoDosPes();
+            Vector3 fim = destinos[i];
+            float sinal = (i % 2 == 0) ? 1f : -1f; // alterna o lado do balanço a cada passo
+
+            float duracao = Mathf.Max(0.05f, duracaoPasso);
+            for (float t = 0f; t < duracao; t += Time.deltaTime)
+            {
+                float p = t / duracao;
+                float arco = Mathf.Sin(p * Mathf.PI);
+
+                // Balanço: começa e termina em pé (arco = 0) e vai de um lado ao outro no meio do passo.
+                float balanco = Mathf.Sin(p * Mathf.PI * 2f * balancosPorPasso) * arco * anguloBalanco * sinal;
+
+                AplicarPose(Vector3.Lerp(inicio, fim, p), arco, 1f, balanco);
+                yield return null;
+            }
+
+            AplicarPose(fim, 0f, 1f, 0f);
+            aoChegar?.Invoke(i);
+
+            if (pausaEntrePassos > 0f) yield return new WaitForSeconds(pausaEntrePassos);
+        }
+
+        yield return Assentar();
+    }
+
+    /// <summary>
+    /// Desliza a peça (com um pulinho discreto) até a posição dos pés indicada.
+    /// Usado quando dois jogadores dividem a casa e as peças se ajeitam lado a lado.
+    /// </summary>
+    public void DeslizarPara(Vector3 posicaoPes)
+    {
+        PararDeslize();
+        rotinaDeslize = StartCoroutine(RotinaDeslizar(posicaoPes));
+    }
+
+    private IEnumerator RotinaDeslizar(Vector3 destino)
+    {
+        Vector3 inicio = PosicaoDosPes();
+
+        if ((destino - inicio).sqrMagnitude > 0.00001f)
+        {
+            float duracao = Mathf.Max(0.05f, duracaoDeslize);
+            for (float t = 0f; t < duracao; t += Time.deltaTime)
+            {
+                float p = t / duracao;
+                AplicarPose(Vector3.Lerp(inicio, destino, Mathf.SmoothStep(0f, 1f, p)),
+                    Mathf.Sin(p * Mathf.PI), FatorDoDeslize, 0f);
+                yield return null;
+            }
+        }
+
+        AplicarPose(destino, 0f, 0f, 0f);
+        rotinaDeslize = null;
+    }
+
+    private void PararDeslize()
+    {
+        if (rotinaDeslize == null) return;
+
+        StopCoroutine(rotinaDeslize);
+        rotinaDeslize = null;
+    }
+
+    /// <summary>Pequeno balanço que vai diminuindo depois que a peça para (peça "assentando").</summary>
+    private IEnumerator Assentar()
+    {
+        const float duracao = 0.45f;
+        Vector3 pes = PosicaoDosPes();
+
+        for (float t = 0f; t < duracao; t += Time.deltaTime)
+        {
+            float balanco = Mathf.Sin(t * 16f) * anguloBalanco * 0.5f * Mathf.Exp(-7f * t);
+            AplicarPose(pes, 0f, 0f, balanco);
+            yield return null;
+        }
+
+        AplicarPose(pes, 0f, 0f, 0f);
+    }
+
+    // ---------- Pintura ----------
     private void Pintar(Renderer[] renderers, Color cor)
     {
         if (renderers == null) return;
@@ -89,4 +280,66 @@ public class PecaJogador : MonoBehaviour
             r.SetPropertyBlock(bloco);
         }
     }
+
+    // ---------- Ajuda no Editor ----------
+    private void OnDrawGizmos()
+    {
+        if (pontoDosPes == null) return;
+
+        // Marca o pivot dos pés na Scene View (cruz + círculo ciano).
+        Gizmos.color = Color.cyan;
+        Vector3 p = pontoDosPes.position;
+        Gizmos.DrawWireSphere(p, tamanhoGizmo);
+        Gizmos.DrawLine(p + Vector3.left * tamanhoGizmo * 2f, p + Vector3.right * tamanhoGizmo * 2f);
+        Gizmos.DrawLine(p + Vector3.down * tamanhoGizmo * 2f, p + Vector3.up * tamanhoGizmo * 2f);
+    }
+
+#if UNITY_EDITOR
+    [ContextMenu("Criar Ponto dos Pés na Base do Sprite")]
+    private void CriarPontoDosPes()
+    {
+        var renderers = (renderersCorpo != null && renderersCorpo.Length > 0)
+            ? renderersCorpo
+            : GetComponentsInChildren<Renderer>();
+
+        bool encontrou = false;
+        Bounds limites = new Bounds();
+        foreach (var r in renderers)
+        {
+            if (r == null) continue;
+
+            if (!encontrou)
+            {
+                limites = r.bounds;
+                encontrou = true;
+            }
+            else
+            {
+                limites.Encapsulate(r.bounds);
+            }
+        }
+
+        if (!encontrou)
+        {
+            Debug.LogWarning("[PecaJogador] Nenhum renderer encontrado para calcular a base. Preencha 'Renderers Corpo' primeiro.", this);
+            return;
+        }
+
+        Undo.RecordObject(this, "Criar ponto dos pés");
+
+        if (pontoDosPes == null)
+        {
+            var objeto = new GameObject("PontoDosPes");
+            Undo.RegisterCreatedObjectUndo(objeto, "Criar ponto dos pés");
+            objeto.transform.SetParent(transform, false);
+            pontoDosPes = objeto.transform;
+        }
+
+        // Centro da base do sprite. Depois é só arrastar o objeto na Scene View para afinar.
+        pontoDosPes.position = new Vector3(limites.center.x, limites.min.y, limites.center.z);
+
+        EditorUtility.SetDirty(this);
+        Debug.Log("[PecaJogador] Ponto dos pés criado na base do corpo. Arraste-o na Scene View para ajustar.", this);
+    }
+#endif
 }
