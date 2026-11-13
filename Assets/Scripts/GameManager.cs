@@ -63,7 +63,9 @@ public class GameManager : MonoBehaviour
 
     [Header("Fluxo")]
     [SerializeField] private float pausaEntreTurnos = 0.4f;
-
+    [Header("Eventos especiais")]
+    [Tooltip("Chance de surgir uma escada quando o jogador acerta a casa.")]
+    [SerializeField, Range(0f, 1f)] private float chanceDeEscada = 0.1f;
     // ---------- Eventos para o resto do jogo ----------
     public event Action<Jogador> OnTurnoIniciado;
     public event Action<Jogador, int> OnNumeroSorteado;
@@ -361,7 +363,15 @@ public class GameManager : MonoBehaviour
         yield return tabuleiro.ExecutarMovimento(jogador);
 
         // Errou a quantidade: a mola surge sob a peça e a lança para trás (GDD 2.7.2).
-        if (!acertou) yield return tabuleiro.ExecutarErro(jogador, casaDeOrigem);
+        if (!acertou)
+        {
+            yield return tabuleiro.ExecutarErro(jogador, casaDeOrigem);
+        }
+        // Acertou: 10% de chance de surgir uma escada (GDD 2.2.1), a não ser que já tenha chegado ao fim.
+        else if (jogador.casaAtual < tabuleiro.CasaFinal && UnityEngine.Random.value < chanceDeEscada)
+        {
+            yield return tabuleiro.ExecutarEscada(jogador);
+        }
 
         if (jogador.casaAtual >= tabuleiro.CasaFinal)
         {

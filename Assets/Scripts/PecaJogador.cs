@@ -69,7 +69,13 @@ public class PecaJogador : MonoBehaviour
     [SerializeField] private bool inverterCambalhota = false;
     [Tooltip("Soma à ordem de desenho da peça durante o voo, para ela passar por cima de tudo.")]
     [SerializeField] private int bonusOrdemNoVoo = 100;
-
+    [Header("Comemoração (vitória)")]
+    [Tooltip("Duração de cada pulo. Maior = mais calmo.")]
+    [SerializeField] private float duracaoPuloComemoracao = 0.7f;
+    [Tooltip("Pausa no chão entre um pulo e outro.")]
+    [SerializeField] private float pausaEntrePulosComemoracao = 0.35f;
+    [Tooltip("Quanto do balanço normal é usado na comemoração (0 = sem balanço).")]
+    [SerializeField, Range(0f, 1f)] private float balancoComemoracao = 0.4f;
     /// <summary>Quanto do pulinho/esticada é usado no deslize (comparado a um passo normal).</summary>
     private const float FatorDoDeslize = 0.4f;
 
@@ -84,7 +90,7 @@ public class PecaJogador : MonoBehaviour
     private MaterialPropertyBlock bloco;
     private Vector3 escalaOutlineBase = Vector3.one;
     private bool destacada;
-
+    private Coroutine rotinaComemoracao;
     private Quaternion rotacaoBase;
     private Vector3 escalaBase;
     private Vector3 pesLocal; // posição dos pés no espaço local da peça (sem escala)
@@ -194,6 +200,7 @@ public class PecaJogador : MonoBehaviour
     /// <summary>Volta a peça para o ponto de partida (onde foi colocada na cena).</summary>
     public void IrParaInicio()
     {
+        PararComemoracao();
         PararDeslize();
         AplicarOrdemNoVoo(false);
         AplicarPose(PosicaoInicialDosPes, 0f, 0f, 0f);
@@ -380,7 +387,51 @@ public class PecaJogador : MonoBehaviour
 
         AplicarPose(pes, 0f, 0f, 0f);
     }
+    // ---------- Comemoração (vitória) ----------
 
+    /// <summary>Faz a peça pular sem parar no lugar, até IrParaInicio() ser chamado.</summary>
+    public void ComecarComemoracao(float multiplicadorAltura = 1.6f)
+    {
+        PararComemoracao();
+        PararDeslize();
+        DefinirDestaque(false);
+        rotinaComemoracao = StartCoroutine(RotinaComemorar(multiplicadorAltura));
+    }
+
+    public void PararComemoracao()
+    {
+        if (rotinaComemoracao == null) return;
+
+        StopCoroutine(rotinaComemoracao);
+        rotinaComemoracao = null;
+    }
+
+    private IEnumerator RotinaComemorar(float multiplicadorAltura)
+    {
+        Vector3 pes = PosicaoDosPes();
+        float sinal = 1f;
+
+        while (true)
+        {
+            float duracao = Mathf.Max(0.2f, duracaoPuloComemoracao);
+            for (float t = 0f; t < duracao; t += Time.deltaTime)
+            {
+                float p = t / duracao;
+                // Sin^0.8 deixa a subida e a descida mais suaves e o topo do pulo mais "flutuante".
+                float arco = Mathf.Pow(Mathf.Sin(p * Mathf.PI), 0.8f);
+                float balanco = Mathf.Sin(p * Mathf.PI * 2f) * arco * anguloBalanco * balancoComemoracao * sinal;
+
+                AplicarPose(pes, arco, multiplicadorAltura, balanco);
+                yield return null;
+            }
+
+            AplicarPose(pes, 0f, 0f, 0f);
+            sinal = -sinal;
+
+            if (pausaEntrePulosComemoracao > 0f)
+                yield return new WaitForSeconds(pausaEntrePulosComemoracao);
+        }
+    }
     // ---------- Pintura ----------
     private void Pintar(Renderer[] renderers, Color cor)
     {

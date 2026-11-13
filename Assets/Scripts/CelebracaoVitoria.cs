@@ -1,0 +1,180 @@
+using System.Collections;
+using UnityEngine;
+
+/// <summary>
+/// Quando alguém vence: a câmera dá zoom no vencedor, cai confete e a peça fica pulando.
+/// Ao começar uma nova partida (OnTurnoIniciado), tudo volta ao normal.
+/// Coloque em qualquer objeto da cena do jogo.
+/// </summary>
+public class CelebracaoVitoria : MonoBehaviour
+{
+    [Header("Câmera")]
+    [SerializeField] private Camera cam;
+    [Tooltip("O CameraFollow é desligado durante a comemoração. Vazio = procura na câmera.")]
+    [SerializeField] private CameraFollow cameraFollow;
+    [Tooltip("Tamanho (orthographicSize) final da câmera. Menor = mais zoom.")]
+    [SerializeField] private float tamanhoDoZoom = 2.5f;
+    [SerializeField] private float duracaoDoZoom = 1.2f;
+    [Tooltip("Altura do ponto focado em relação aos pés da peça.")]
+    [SerializeField] private float alturaDoFoco = 0.4f;
+
+    [Header("Confete")]
+    [Tooltip("Opcional: seu sistema de partículas de confete (prefab). Vazio = cria um confete simples por código.")]
+    [SerializeField] private ParticleSystem prefabConfete;
+    [SerializeField] private int ordemDoConfete = 500;
+
+    [Header("Peça")]
+    [SerializeField] private float alturaDoPulo = 1.6f;
+
+    private Coroutine rotinaZoom;
+    private ParticleSystem confete;
+    private PecaJogador pecaVencedora;
+    private bool comemorando;
+    private Vector3 posicaoOriginalCamera;
+    private float tamanhoOriginalCamera;
+
+    private void Start()
+    {
+        if (cam == null) cam = Camera.main;
+        if (cameraFollow == null && cam != null) cameraFollow = cam.GetComponent<CameraFollow>();
+
+        if (GameManager.Instance == null)
+        {
+            Debug.LogWarning("[CelebracaoVitoria] Nenhum GameManager na cena.", this);
+            return;
+        }
+
+        GameManager.Instance.OnVitoria += Comemorar;
+        GameManager.Instance.OnTurnoIniciado += AoIniciarTurno;
+    }
+
+    private void OnDestroy()
+    {
+        if (GameManager.Instance == null) return;
+
+        GameManager.Instance.OnVitoria -= Comemorar;
+        GameManager.Instance.OnTurnoIniciado -= AoIniciarTurno;
+    }
+
+    private void Comemorar(Jogador vencedor)
+    {
+        if (comemorando || vencedor == null || vencedor.peca == null || cam == null) return;
+
+        comemorando = true;
+        pecaVencedora = vencedor.peca;
+
+        posicaoOriginalCamera = cam.transform.position;
+        tamanhoOriginalCamera = cam.orthographicSize;
+        if (cameraFollow != null) cameraFollow.enabled = false;
+
+        rotinaZoom = StartCoroutine(RotinaZoom());
+        IniciarConfete();
+        pecaVencedora.ComecarComemoracao(alturaDoPulo);
+    }
+
+    private IEnumerator RotinaZoom()
+    {
+        Vector3 inicio = cam.transform.position;
+        float tamanhoInicio = cam.orthographicSize;
+
+        for (float t = 0f; t < duracaoDoZoom; t += Time.unscaledDeltaTime)
+        {
+            float p = Mathf.SmoothStep(0f, 1f, t / duracaoDoZoom);
+
+            // Foca nos pés (e não na peça), para a câmera não balançar a cada pulo.
+            Vector3 foco = pecaVencedora.PosicaoDosPes() + Vector3.up * alturaDoFoco;
+            Vector3 alvo = new Vector3(foco.x, foco.y, inicio.z);
+
+            cam.transform.position = Vector3.Lerp(inicio, alvo, p);
+            cam.orthographicSize = Mathf.Lerp(tamanhoInicio, tamanhoDoZoom, p);
+            yield return null;
+        }
+
+        Vector3 focoFinal = pecaVencedora.PosicaoDosPes() + Vector3.up * alturaDoFoco;
+        cam.transform.position = new Vector3(focoFinal.x, focoFinal.y, inicio.z);
+        cam.orthographicSize = tamanhoDoZoom;
+        rotinaZoom = null;
+    }
+
+    // ---------- Confete ----------
+    private void IniciarConfete()
+    {
+        // Preso à câmera, cai do topo da tela mesmo com o zoom.
+        float largura = tamanhoDoZoom * cam.aspect * 2f;
+        float distancia = Mathf.Abs(cam.transform.position.z);
+
+        confete = prefabConfete != null ? Instantiate(prefabConfete) : CriarConfeteSimples(largura);
+        confete.transform.SetParent(cam.transform, false);
+        confete.transform.localPosition = new Vector3(0f, tamanhoDoZoom + 0.5f, distancia);
+        confete.transform.localRotation = Quaternion.Euler(90f, 0f, 0f); // emite para baixo
+
+        var renderer = confete.GetComponent<ParticleSystemRenderer>();
+        if (renderer != null) renderer.sortingOrder = ordemDoConfete;
+
+        confete.Play();
+    }
+
+    private ParticleSystem CriarConfeteSimples(float largura)
+    {
+        var objeto = new GameObject("Confete");
+        var ps = objeto.AddComponent<ParticleSystem>();
+        ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+        var cores = new Gradient { mode = GradientMode.Fixed };
+        cores.SetKeys(
+            new[]
+            {
+                new GradientColorKey(new Color32(244, 67, 54, 255), 0.25f),
+                new GradientColorKey(new Color32(255, 193, 7, 255), 0.5f),
+                new GradientColorKey(new Color32(33, 150, 243, 255), 0.75f),
+                new GradientColorKey(new Color32(76, 175, 80, 255), 1f)
+            },
+            new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 1f) });
+
+        var main = ps.main;
+        main.loop = true;
+        main.startLifetime = 4f;
+        main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 2.5f);
+        main.startSize = new ParticleSystem.MinMaxCurve(0.08f, 0.2f);
+        main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+        main.gravityModifier = 0.3f;
+        main.startColor = new ParticleSystem.MinMaxGradient(cores) { mode = ParticleSystemGradientMode.RandomColor };
+
+        var emissao = ps.emission;
+        emissao.rateOverTime = 70f;
+
+        var forma = ps.shape;
+        forma.shapeType = ParticleSystemShapeType.Box;
+        forma.scale = new Vector3(largura, 0.1f, 0.1f);
+
+        var giro = ps.rotationOverLifetime;
+        giro.enabled = true;
+        giro.z = new ParticleSystem.MinMaxCurve(-4f, 4f);
+
+        var renderer = objeto.GetComponent<ParticleSystemRenderer>();
+        renderer.material = new Material(Shader.Find("Sprites/Default"));
+
+        return ps;
+    }
+
+    // ---------- Volta ao normal ----------
+    private void AoIniciarTurno(Jogador _)
+    {
+        if (!comemorando) return;
+
+        comemorando = false;
+
+        if (rotinaZoom != null) StopCoroutine(rotinaZoom);
+        rotinaZoom = null;
+
+        if (confete != null) Destroy(confete.gameObject);
+        confete = null;
+
+        if (pecaVencedora != null) pecaVencedora.PararComemoracao();
+        pecaVencedora = null;
+
+        cam.transform.position = posicaoOriginalCamera;
+        cam.orthographicSize = tamanhoOriginalCamera;
+        if (cameraFollow != null) cameraFollow.enabled = true;
+    }
+}

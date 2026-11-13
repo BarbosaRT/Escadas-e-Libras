@@ -50,7 +50,11 @@ public class Tabuleiro : MonoBehaviour
     [Header("Câmera")]
     [Tooltip("Câmera que enxerga o tabuleiro. Vazio = Camera.main.")]
     [SerializeField] private Camera cameraDoTabuleiro;
-
+    [Header("Escada (evento especial)")]
+    [Tooltip("Prefab da escada (com o script EscadaEvento).")]
+    [SerializeField] private EscadaEvento prefabEscada;
+    [Tooltip("Pausa depois da escada ficar pronta, antes da peça começar a subir.")]
+    [SerializeField] private float pausaAposConstruirEscada = 0.35f;
     // ---------- Estado público ----------
     /// <summary>Número da casa final (24 casas + final = 25).</summary>
     public int CasaFinal => casas.Count;
@@ -216,17 +220,13 @@ public class Tabuleiro : MonoBehaviour
 
         if (quantidade > 0 && jogador.peca != null)
         {
-            int destinoFinal = origem + quantidade;
-
-            // No caminho a peça pousa no centro de cada casa; só na casa de chegada ela
-            // leva em conta quem já está lá (e fica ao lado do outro jogador).
+            // Em TODAS as casas do caminho a peça pousa na posição de repouso, que já leva em conta
+            // quem está lá: sozinha fica no centro, acompanhada fica ao lado do outro jogador.
             var destinos = new List<Vector3>(quantidade);
             for (int i = 0; i < quantidade; i++)
             {
                 int casa = origem + i + 1;
-                destinos.Add(i == quantidade - 1
-                    ? PosicaoDeRepouso(jogador, casa, null, jogador)
-                    : casas[casa - 1].PosicaoDePouso);
+                destinos.Add(PosicaoDeRepouso(jogador, casa, null, jogador));
             }
 
             yield return jogador.peca.CaminharPor(destinos,
@@ -239,11 +239,14 @@ public class Tabuleiro : MonoBehaviour
                 },
                 aoIniciarPasso: passo =>
                 {
-                    // Ao sair: quem ficou na casa de origem volta para o centro.
-                    if (passo == 0) ReposicionarOcupantes(origem, jogador, null);
+                    int casaDeSaida = origem + passo;       // casa que a peça está deixando
+                    int casaDeEntrada = origem + passo + 1; // casa para onde ela vai pular
 
-                    // Ao saltar para a casa final do movimento: quem está lá abre espaço.
-                    if (passo == quantidade - 1) ReposicionarOcupantes(destinoFinal, null, jogador);
+                    // Quem ficou na casa que ela deixou volta para o centro.
+                    ReposicionarOcupantes(casaDeSaida, jogador, null);
+
+                    // Quem está na casa para onde ela vai abre espaço (vale para casas de passagem também).
+                    ReposicionarOcupantes(casaDeEntrada, null, jogador);
                 });
         }
 
@@ -305,7 +308,78 @@ public class Tabuleiro : MonoBehaviour
 
         jogador.casaAtual = casaDestino;
     }
+    /// <summary>
+    /// Evento da escada (GDD 2.2.1): surge uma escada na casa onde a peça parou, construída com
+    /// brilhinho, e a peça sobe pulando por ela, avançando de 1 a 3 casas (sorteio uniforme).
+    /// Use com "yield return", depois de ExecutarMovimento.
+    /// </summary>
+    public IEnumerator ExecutarEscada(Jogador jogador)
+    {
+        PecaJogador peca = jogador.peca;
+        if (peca == null) yield break;
 
+        if (prefabEscada == null)
+        {
+            Debug.LogWarning("[Tabuleiro] Nenhum prefab de escada definido.", this);
+            yield break;
+        }
+
+        int origem = jogador.casaAtual;
+        int maximo = Mathf.Min(3, casas.Count - origem); // não passa da casa final
+        if (maximo <= 0) yield break;
+
+        int avanco = UnityEngine.Random.Range(1, maximo + 1); // 1, 2 ou 3 com a mesma chance
+        int casaDestino = origem + avanco;
+
+        Vector3 pesInicio = peca.PosicaoDosPes();
+        Vector3 pesFim = PosicaoDeRepouso(jogador, casaDestino, null, jogador);
+
+        // 1) A escada é construída.
+        EscadaEvento escada = Instantiate(prefabEscada);
+        escada.Posicionar(pesInicio, pesFim, avanco);
+        DesenharEscadaAbaixoDaPeca(escada, peca);
+        yield return escada.Construir();
+
+        if (pausaAposConstruirEscada > 0f) yield return new WaitForSeconds(pausaAposConstruirEscada);
+
+        // 2) A peça pula pelos degraus: cada pulo é um "tile" ao longo da escada.
+        var destinos = new List<Vector3>(avanco);
+        for (int k = 1; k <= avanco; k++)
+            destinos.Add(k == avanco ? pesFim : Vector3.Lerp(pesInicio, pesFim, (float)k / avanco));
+
+        yield return peca.CaminharPor(destinos,
+            aoChegar: passo =>
+            {
+                if (passo == avanco - 1)
+                {
+                    jogador.casaAtual = casaDestino;
+                    PecaChegouNaCasa?.Invoke(jogador, casaDestino);
+                }
+            },
+            aoIniciarPasso: passo =>
+            {
+                if (passo == 0) ReposicionarOcupantes(origem, jogador, null);                 // quem ficou volta ao centro
+                if (passo == avanco - 1) ReposicionarOcupantes(casaDestino, null, jogador);   // quem está no destino abre espaço
+            });
+
+        jogador.casaAtual = casaDestino;
+        escada.Desfazer();
+    }
+
+    private static void DesenharEscadaAbaixoDaPeca(EscadaEvento escada, PecaJogador peca)
+    {
+        var spritesDaPeca = peca.GetComponentsInChildren<SpriteRenderer>();
+        if (spritesDaPeca.Length == 0) return;
+
+        int menorOrdem = int.MaxValue;
+        foreach (var sprite in spritesDaPeca) menorOrdem = Mathf.Min(menorOrdem, sprite.sortingOrder);
+
+        foreach (var sprite in escada.GetComponentsInChildren<SpriteRenderer>())
+        {
+            sprite.sortingLayerID = spritesDaPeca[0].sortingLayerID;
+            sprite.sortingOrder = menorOrdem - 1;
+        }
+    }
     private IEnumerator RotinaCambalhota(PecaJogador peca, Vector3 destinoPes, Action aoTerminar)
     {
         yield return peca.LancarPara(destinoPes);
