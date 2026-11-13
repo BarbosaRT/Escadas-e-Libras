@@ -348,6 +348,7 @@ public class GameManager : MonoBehaviour
         Estado = EstadoPartida.MovendoPeca;
         Jogador jogador = JogadorAtual;
 
+        int casaDeOrigem = jogador.casaAtual;
         int selecionadas = tabuleiro.QuantidadeSelecionada;
         bool acertou = selecionadas == QuantidadeEsperada;
 
@@ -358,6 +359,9 @@ public class GameManager : MonoBehaviour
         StartCoroutine(painelRoleta.Esconder());
 
         yield return tabuleiro.ExecutarMovimento(jogador);
+
+        // Errou a quantidade: a mola surge sob a peça e a lança para trás (GDD 2.7.2).
+        if (!acertou) yield return tabuleiro.ExecutarErro(jogador, casaDeOrigem);
 
         if (jogador.casaAtual >= tabuleiro.CasaFinal)
         {

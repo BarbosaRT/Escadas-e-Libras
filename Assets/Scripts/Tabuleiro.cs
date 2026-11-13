@@ -39,6 +39,14 @@ public class Tabuleiro : MonoBehaviour
     [Tooltip("Direção em que as peças se afastam uma da outra. Em jogo 2D costuma ser a horizontal (1, 0, 0).")]
     [SerializeField] private Vector3 eixoSeparacao = Vector3.right;
 
+    [Header("Trampolim de erro")]
+    [Tooltip("Prefab da mola (com o script MolaErro). Surge sob a peça quando o jogador erra a quantidade de casas.")]
+    [SerializeField] private MolaErro prefabMola;
+    [Tooltip("Ajuste da posição da mola em relação aos pés da peça.")]
+    [SerializeField] private Vector3 deslocamentoDaMola = Vector3.zero;
+    [Tooltip("Desenha a mola logo abaixo da peça (ordem de desenho), para a peça ficar por cima dela.")]
+    [SerializeField] private bool desenharMolaAbaixoDaPeca = true;
+
     [Header("Câmera")]
     [Tooltip("Câmera que enxerga o tabuleiro. Vazio = Camera.main.")]
     [SerializeField] private Camera cameraDoTabuleiro;
@@ -57,6 +65,12 @@ public class Tabuleiro : MonoBehaviour
 
     /// <summary>Disparado quando a peça pousa em cada casa durante o movimento (jogador, número da casa).</summary>
     public event Action<Jogador, int> PecaChegouNaCasa;
+
+    /// <summary>
+    /// Disparado no instante em que a mola lança a peça (jogador, casa para onde ela vai).
+    /// Ponto de encaixe para o som "fuuuu", o som de erro e a vibração do aparelho.
+    /// </summary>
+    public event Action<Jogador, int> MolaAcionada;
 
     private readonly List<RaycastResult> resultadosUI = new List<RaycastResult>();
     private bool rastreandoToque;
@@ -235,6 +249,82 @@ public class Tabuleiro : MonoBehaviour
 
         jogador.casaAtual = origem + quantidade;
         LimparSelecao();
+    }
+
+    /// <summary>
+    /// Erro (GDD 2.7.2): uma mola surge sob a peça e a lança para trás, em cambalhota, fazendo-a
+    /// recuar 1 ou 2 casas (50% cada) a partir da casa em que estava ANTES da jogada
+    /// (nunca abaixo do ponto de partida). Use com "yield return", depois de ExecutarMovimento.
+    /// </summary>
+    public IEnumerator ExecutarErro(Jogador jogador, int casaDeOrigem)
+    {
+        PecaJogador peca = jogador.peca;
+        if (peca == null) yield break;
+
+        int recuo = UnityEngine.Random.Range(1, 3); // 1 ou 2, com 50% de chance cada
+        int casaDoErro = jogador.casaAtual;
+        int casaDestino = Mathf.Max(0, casaDeOrigem - recuo);
+
+        // A mola surge sob a peça.
+        MolaErro mola = null;
+        if (prefabMola != null)
+        {
+            mola = Instantiate(prefabMola, peca.PosicaoDosPes() + deslocamentoDaMola, prefabMola.transform.rotation);
+            if (desenharMolaAbaixoDaPeca) DesenharAbaixoDaPeca(mola, peca);
+        }
+        else
+        {
+            Debug.LogWarning("[Tabuleiro] Nenhum prefab de mola definido: a peça será lançada sem a mola.", this);
+        }
+
+        bool voando = false;
+        Action lancar = () =>
+        {
+            voando = true;
+            MolaAcionada?.Invoke(jogador, casaDestino);
+
+            // Quem estava na casa do erro volta ao centro; quem está na casa de destino abre espaço.
+            ReposicionarOcupantes(casaDoErro, jogador, null);
+            ReposicionarOcupantes(casaDestino, null, jogador);
+
+            Vector3 destinoPes = PosicaoDeRepouso(jogador, casaDestino, null, jogador);
+            StartCoroutine(RotinaCambalhota(peca, destinoPes, () => voando = false));
+        };
+
+        if (mola != null)
+        {
+            yield return mola.Tocar(lancar); // a mola anima e, no momento certo, lança a peça
+            Destroy(mola.gameObject);
+        }
+        else
+        {
+            lancar();
+        }
+
+        while (voando) yield return null;
+
+        jogador.casaAtual = casaDestino;
+    }
+
+    private IEnumerator RotinaCambalhota(PecaJogador peca, Vector3 destinoPes, Action aoTerminar)
+    {
+        yield return peca.LancarPara(destinoPes);
+        aoTerminar?.Invoke();
+    }
+
+    private static void DesenharAbaixoDaPeca(MolaErro mola, PecaJogador peca)
+    {
+        var spritesDaPeca = peca.GetComponentsInChildren<SpriteRenderer>();
+        if (spritesDaPeca.Length == 0) return;
+
+        int menorOrdem = int.MaxValue;
+        foreach (var sprite in spritesDaPeca) menorOrdem = Mathf.Min(menorOrdem, sprite.sortingOrder);
+
+        foreach (var sprite in mola.GetComponentsInChildren<SpriteRenderer>())
+        {
+            sprite.sortingLayerID = spritesDaPeca[0].sortingLayerID;
+            sprite.sortingOrder = menorOrdem - 1;
+        }
     }
 
     /// <summary>

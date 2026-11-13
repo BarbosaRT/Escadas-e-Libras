@@ -2014,6 +2014,7 @@ GameObject:
   - component: {fileID: 519420031}
   - component: {fileID: 519420029}
   - component: {fileID: 519420030}
+  - component: {fileID: 519420033}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -2139,6 +2140,22 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &519420033
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 519420028}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 914fe2127b640244cbf5317dddcef1f8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::CameraFollow
+  suavidade: 3
+  limiteMinimoY: 0
+  limiteMaximoY: 11
+  offset: 2.2
 --- !u!1 &528665954
 GameObject:
   m_ObjectHideFlags: 0
@@ -2215,7 +2232,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: UnityEngine.UI::UnityEngine.UI.Image
   m_Material: {fileID: 0}
-  m_Color: {r: 1, g: 1, b: 1, a: 1}
+  m_Color: {r: 0, g: 0.9308176, b: 0.011267591, a: 1}
   m_RaycastTarget: 1
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -2257,7 +2274,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 130.78, y: 645.37}
+  m_AnchoredPosition: {x: -269.7, y: -769.3}
   m_SizeDelta: {x: 439.55, y: 179.25}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &592475203
@@ -2384,6 +2401,12 @@ MonoBehaviour:
   balancosPorPasso: 1
   esticarNoPulo: 0.1
   duracaoDeslize: 0.3
+  duracaoCambalhota: 1.1
+  alturaCambalhota: 2
+  escalaMaximaNoVoo: 2.4
+  voltasNoAr: 1
+  inverterCambalhota: 0
+  bonusOrdemNoVoo: 100
 --- !u!1 &604822738
 GameObject:
   m_ObjectHideFlags: 0
@@ -2916,7 +2939,6 @@ Transform:
   m_Children:
   - {fileID: 1533469966}
   - {fileID: 159228337}
-  - {fileID: 1585040383}
   - {fileID: 769604198}
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
@@ -2986,7 +3008,7 @@ Canvas:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 686717433}
-  m_Enabled: 0
+  m_Enabled: 1
   serializedVersion: 3
   m_RenderMode: 1
   m_Camera: {fileID: 519420031}
@@ -3001,7 +3023,7 @@ Canvas:
   m_AdditionalShaderChannelsFlag: 25
   m_UpdateRectTransformForStandalone: 0
   m_SortingLayerID: 0
-  m_SortingOrder: 1
+  m_SortingOrder: 4
   m_TargetDisplay: 0
 --- !u!224 &686717437
 RectTransform:
@@ -3469,6 +3491,7 @@ Transform:
   - {fileID: 1709254211}
   - {fileID: 604822740}
   - {fileID: 981143919}
+  - {fileID: 1585040383}
   m_Father: {fileID: 676035272}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!114 &769604199
@@ -3508,10 +3531,14 @@ MonoBehaviour:
   - {fileID: 1709254212}
   - {fileID: 604822741}
   - {fileID: 981143920}
+  - {fileID: 1585040384}
   atrasoOndaSelecao: 0.04
   limiarArrastoPx: 15
-  separacaoNaCasa: 0.35
+  separacaoNaCasa: 0.5
   eixoSeparacao: {x: 1, y: 0, z: 0}
+  prefabMola: {fileID: 1286419114671995122, guid: 53b6103fd6782bd4f82ee203f06e9089, type: 3}
+  deslocamentoDaMola: {x: 0, y: 0, z: 0}
+  desenharMolaAbaixoDaPeca: 0
   cameraDoTabuleiro: {fileID: 519420031}
 --- !u!1 &809334553
 GameObject:
@@ -4487,9 +4514,9 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 3d5cd077cd6342941afe42c851894269, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BordaTurnoUI
-  larguraBorda: 0.3
-  suavidade: 2
-  intensidade: 0.6
+  larguraBorda: 0.2
+  suavidade: 6
+  intensidade: 0.5
   duracaoTransicao: 0.35
   resolucaoTextura: 128
 --- !u!1 &1329243502
@@ -5422,6 +5449,8 @@ GameObject:
   m_Component:
   - component: {fileID: 1585040383}
   - component: {fileID: 1585040382}
+  - component: {fileID: 1585040384}
+  - component: {fileID: 1585040385}
   m_Layer: 0
   m_Name: Entrada_0 (1)
   m_TagString: Untagged
@@ -5499,11 +5528,111 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: -0, y: -0, z: 0.9958554, w: 0.090951405}
   m_LocalPosition: {x: 0.84, y: 14.345, z: 0}
-  m_LocalScale: {x: 1.2857009, y: 1.2196069, z: 1}
+  m_LocalScale: {x: 1.285701, y: 1.219607, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
-  m_Father: {fileID: 676035272}
+  m_Father: {fileID: 769604198}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 169.563}
+--- !u!114 &1585040384
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1585040381}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d781e77ed93812f4da00b3a3084be18e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::TileTabuleiro
+  pontoDePouso: {fileID: 0}
+  renderersTile: []
+  objetoBrilho: {fileID: 0}
+  forcaDaCor: 0.55
+  escalaSelecionado: 1.08
+  amplitudePulso: 0
+  velocidadePulso: 4
+  velocidadeTransicao: 14
+--- !u!60 &1585040385
+PolygonCollider2D:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1585040381}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_Density: 1
+  m_Material: {fileID: 0}
+  m_IncludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_ExcludeLayers:
+    serializedVersion: 2
+    m_Bits: 0
+  m_LayerOverridePriority: 0
+  m_ForceSendLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ForceReceiveLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_ContactCaptureLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_CallbackLayers:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  m_IsTrigger: 0
+  m_UsedByEffector: 0
+  m_CompositeOperation: 0
+  m_CompositeOrder: 0
+  m_Offset: {x: 0, y: 0}
+  m_SpriteTilingProperty:
+    border: {x: 0, y: 0, z: 0, w: 0}
+    pivot: {x: 0.5, y: 0.5}
+    oldSize: {x: 2.54, y: 1.55}
+    newSize: {x: 2.54, y: 1.55}
+    adaptiveTilingThreshold: 0.5
+    drawMode: 0
+    adaptiveTiling: 0
+  m_AutoTiling: 0
+  m_Points:
+    m_Paths:
+    - - {x: 0.9, y: -0.705}
+      - {x: 1.1, y: -0.695}
+      - {x: 1.15, y: -0.675}
+      - {x: 1.1899999, y: -0.635}
+      - {x: 1.27, y: -0.39499998}
+      - {x: 1.27, y: 0.125}
+      - {x: 1.25, y: 0.175}
+      - {x: 1.16, y: 0.405}
+      - {x: 1.05, y: 0.525}
+      - {x: 0.88, y: 0.645}
+      - {x: 0.69, y: 0.72499996}
+      - {x: 0.55, y: 0.775}
+      - {x: 0.01, y: 0.775}
+      - {x: -0.19999999, y: 0.72499996}
+      - {x: -0.47, y: 0.635}
+      - {x: -0.58, y: 0.59499997}
+      - {x: -0.72999996, y: 0.48499998}
+      - {x: -0.97999996, y: 0.33499998}
+      - {x: -1.0699999, y: 0.235}
+      - {x: -1.15, y: 0.105}
+      - {x: -1.2099999, y: -0.044999998}
+      - {x: -1.25, y: -0.125}
+      - {x: -1.27, y: -0.225}
+      - {x: -1.27, y: -0.465}
+      - {x: -1.25, y: -0.545}
+      - {x: -1.17, y: -0.685}
+      - {x: -1.12, y: -0.73499995}
+      - {x: -1.05, y: -0.765}
+      - {x: -0.96999997, y: -0.775}
+      - {x: -0.58, y: -0.775}
+      - {x: -0.56, y: -0.765}
+      - {x: -0.31, y: -0.755}
+      - {x: 0.39999998, y: -0.745}
+  m_UseDelaunayMesh: 1
 --- !u!1 &1709254209
 GameObject:
   m_ObjectHideFlags: 0
@@ -5837,7 +5966,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Button
+  m_text: Confirmar
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
   m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
@@ -5859,13 +5988,13 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: -1183493901
+  m_TextStyleHashCode: 97690656
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 24
-  m_fontSizeBase: 24
+  m_fontSize: 48
+  m_fontSizeBase: 48
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -5964,6 +6093,12 @@ MonoBehaviour:
   balancosPorPasso: 1
   esticarNoPulo: 0.1
   duracaoDeslize: 0.3
+  duracaoCambalhota: 1.1
+  alturaCambalhota: 2
+  escalaMaximaNoVoo: 2.4
+  voltasNoAr: 1
+  inverterCambalhota: 0
+  bonusOrdemNoVoo: 100
 --- !u!212 &1906730570
 SpriteRenderer:
   serializedVersion: 3

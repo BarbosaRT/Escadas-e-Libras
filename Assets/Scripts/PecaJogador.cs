@@ -56,6 +56,20 @@ public class PecaJogador : MonoBehaviour
     [Tooltip("Duração do pequeno deslize quando a peça abre espaço ou volta para o centro da casa.")]
     [SerializeField] private float duracaoDeslize = 0.3f;
 
+    [Header("Cambalhota (quando o jogador erra)")]
+    [Tooltip("Duração total do voo, do trampolim até a casa de chegada.")]
+    [SerializeField] private float duracaoCambalhota = 1.1f;
+    [Tooltip("Altura máxima do voo, em unidades do mundo.")]
+    [SerializeField] private float alturaCambalhota = 2f;
+    [Tooltip("Quanto a peça cresce no ponto mais alto (efeito de vir em direção à câmera). 1 = não cresce.")]
+    [SerializeField] private float escalaMaximaNoVoo = 2.4f;
+    [Tooltip("Quantas voltas completas a peça dá no ar.")]
+    [SerializeField, Range(1, 4)] private int voltasNoAr = 1;
+    [Tooltip("Inverte o sentido da cambalhota.")]
+    [SerializeField] private bool inverterCambalhota = false;
+    [Tooltip("Soma à ordem de desenho da peça durante o voo, para ela passar por cima de tudo.")]
+    [SerializeField] private int bonusOrdemNoVoo = 100;
+
     /// <summary>Quanto do pulinho/esticada é usado no deslize (comparado a um passo normal).</summary>
     private const float FatorDoDeslize = 0.4f;
 
@@ -75,6 +89,10 @@ public class PecaJogador : MonoBehaviour
     private Vector3 escalaBase;
     private Vector3 pesLocal; // posição dos pés no espaço local da peça (sem escala)
     private Coroutine rotinaDeslize;
+    private Vector3 centroLocal; // centro do corpo no espaço local (a cambalhota gira em torno dele)
+    private SpriteRenderer[] spritesDaPeca;
+    private int[] ordensOriginais;
+    private bool ordemElevada;
 
     private void Awake()
     {
@@ -84,6 +102,21 @@ public class PecaJogador : MonoBehaviour
         escalaBase = transform.localScale;
 
         pesLocal = pontoDosPes != null ? transform.InverseTransformPoint(pontoDosPes.position) : Vector3.zero;
+        // Centro do corpo: a cambalhota gira em torno dele (sem corpo definido, usa os pés).
+        centroLocal = pesLocal;
+        if (renderersCorpo != null && renderersCorpo.Length > 0)
+        {
+            bool encontrou = false;
+            Bounds limites = new Bounds();
+            foreach (var r in renderersCorpo)
+            {
+                if (r == null) continue;
+                if (!encontrou) { limites = r.bounds; encontrou = true; }
+                else limites.Encapsulate(r.bounds);
+            }
+            if (encontrou) centroLocal = transform.InverseTransformPoint(limites.center);
+        }
+
         PosicaoInicialDosPes = PosicaoDosPes();
 
         if (objetoOutline != null)
@@ -162,6 +195,7 @@ public class PecaJogador : MonoBehaviour
     public void IrParaInicio()
     {
         PararDeslize();
+        AplicarOrdemNoVoo(false);
         AplicarPose(PosicaoInicialDosPes, 0f, 0f, 0f);
     }
 
@@ -240,6 +274,95 @@ public class PecaJogador : MonoBehaviour
 
         StopCoroutine(rotinaDeslize);
         rotinaDeslize = null;
+    }
+
+    // ---------- Cambalhota (erro) ----------
+
+    /// <summary>
+    /// Lança a peça até a posição dos pés indicada, em uma cambalhota: ela sobe, cresce (vindo em
+    /// direção à câmera) e gira, depois diminui e pousa em pé. Use com "yield return".
+    /// </summary>
+    public IEnumerator LancarPara(Vector3 destinoPes)
+    {
+        PararDeslize();
+
+        Vector3 inicio = PosicaoDosPes();
+        float duracao = Mathf.Max(0.2f, duracaoCambalhota);
+
+        // Para trás: a peça gira no sentido em que o topo dela vai em direção ao lado de onde ela sai.
+        float sentido = (destinoPes.x <= inicio.x) ? 1f : -1f;
+        if (inverterCambalhota) sentido = -sentido;
+
+        // Distância (no mundo) dos pés até o centro do corpo, na pose de repouso.
+        Vector3 pesParaCentro = DeslocamentoDoCentro(rotacaoBase, escalaBase) - DeslocamentoDosPes(rotacaoBase, escalaBase);
+
+        AplicarOrdemNoVoo(true);
+
+        for (float t = 0f; t < duracao; t += Time.deltaTime)
+        {
+            float p = t / duracao;
+            float arco = Mathf.Sin(p * Mathf.PI);
+
+            Vector3 pes = Vector3.Lerp(inicio, destinoPes, Mathf.SmoothStep(0f, 1f, p))
+                          + eixoPulo.normalized * (arco * alturaCambalhota);
+
+            float angulo = voltasNoAr * 360f * sentido * Mathf.SmoothStep(0f, 1f, p);
+            float escala = Mathf.Lerp(1f, escalaMaximaNoVoo, arco); // cresce até o topo e diminui na descida
+
+            AplicarPoseDeVoo(pes, pesParaCentro, angulo, escala);
+            yield return null;
+        }
+
+        AplicarPoseDeVoo(destinoPes, pesParaCentro, 0f, 1f);
+        AplicarOrdemNoVoo(false);
+
+        yield return Assentar();
+    }
+
+    /// <summary>Pose do voo: o CENTRO do corpo segue o caminho; rotação e escala giram em torno dele.</summary>
+    private void AplicarPoseDeVoo(Vector3 posPes, Vector3 pesParaCentro, float anguloGraus, float multiplicadorEscala)
+    {
+        Quaternion rotacao = Quaternion.AngleAxis(anguloGraus, eixoBalanco) * rotacaoBase;
+        Vector3 escala = escalaBase * multiplicadorEscala;
+        Vector3 centro = posPes + pesParaCentro;
+
+        transform.SetPositionAndRotation(centro - DeslocamentoDoCentro(rotacao, escala), rotacao);
+        transform.localScale = escala;
+    }
+
+    private Vector3 DeslocamentoDoCentro(Quaternion rotacao, Vector3 escalaLocal)
+    {
+        Vector3 escalaPai = transform.parent != null ? transform.parent.lossyScale : Vector3.one;
+        return rotacao * Vector3.Scale(centroLocal, Vector3.Scale(escalaLocal, escalaPai));
+    }
+
+    /// <summary>Durante o voo a peça passa por cima de tudo (ordem de desenho maior); depois volta ao normal.</summary>
+    private void AplicarOrdemNoVoo(bool voando)
+    {
+        if (voando == ordemElevada) return;
+
+        if (spritesDaPeca == null)
+        {
+            spritesDaPeca = GetComponentsInChildren<SpriteRenderer>(true);
+            ordensOriginais = new int[spritesDaPeca.Length];
+        }
+
+        for (int i = 0; i < spritesDaPeca.Length; i++)
+        {
+            if (spritesDaPeca[i] == null) continue;
+
+            if (voando)
+            {
+                ordensOriginais[i] = spritesDaPeca[i].sortingOrder;
+                spritesDaPeca[i].sortingOrder += bonusOrdemNoVoo;
+            }
+            else
+            {
+                spritesDaPeca[i].sortingOrder = ordensOriginais[i];
+            }
+        }
+
+        ordemElevada = voando;
     }
 
     /// <summary>Pequeno balanço que vai diminuindo depois que a peça para (peça "assentando").</summary>
