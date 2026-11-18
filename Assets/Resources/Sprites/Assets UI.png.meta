@@ -1,0 +1,701 @@
+fileFormatVersion: 2
+guid: b19247ae41a966140b9a971c8857125a
+TextureImporter:
+  internalIDToNameTable:
+  - first:
+      213: 4039760004570504073
+    second: Assets UI_0
+  - first:
+      213: -9200205774080069637
+    second: Assets UI_1
+  - first:
+      213: 4374768478074992284
+    second: Assets UI_2
+  - first:
+      213: -3678596449329570063
+    second: Assets UI_3
+  - first:
+      213: -4488384620433811076
+    second: Assets UI_4
+  - first:
+      213: 9048203029918310230
+    second: Assets UI_5
+  - first:
+      213: -7882367477724092298
+    second: Assets UI_6
+  - first:
+      213: -1639362629971693592
+    second: Assets UI_7
+  - first:
+      213: -5034326714084768070
+    second: Assets UI_8
+  - first:
+      213: 6591728115450928980
+    second: Assets UI_9
+  - first:
+      213: 53112302638558930
+    second: Assets UI_10
+  - first:
+      213: -6766098763991339159
+    second: Assets UI_11
+  - first:
+      213: -3077457636840169471
+    second: Assets UI_12
+  - first:
+      213: 3799573044426870293
+    second: Assets UI_13
+  - first:
+      213: 6235588448751615242
+    second: Assets UI_14
+  - first:
+      213: -3728550376658601011
+    second: Assets UI_15
+  - first:
+      213: 5833687538761441298
+    second: Assets UI_16
+  - first:
+      213: 7683872647862032476
+    second: Assets UI_17
+  - first:
+      213: -1121970423757353538
+    second: Assets UI_18
+  - first:
+      213: 5247710142454982095
+    second: Assets UI_19
+  - first:
+      213: -9130457506868614678
+    second: Assets UI_20
+  - first:
+      213: 4369624726989338935
+    second: Assets UI_21
+  - first:
+      213: 2001706712522623061
+    second: Assets UI_22
+  - first:
+      213: -2483179826211437446
+    second: Assets UI_23
+  - first:
+      213: 5668642295892145956
+    second: Assets UI_24
+  - first:
+      213: -8963855116929643216
+    second: Assets UI_25
+  - first:
+      213: -4631113005473930665
+    second: Assets UI_26
+  - first:
+      213: 7435827897452478283
+    second: Assets UI_27
+  - first:
+      213: 6145513511285932670
+    second: Assets UI_28
+  - first:
+      213: 7978696311750399644
+    second: Assets UI_29
+  - first:
+      213: 9146654132648692177
+    second: Assets UI_30
+  - first:
+      213: 2316012481555983676
+    second: Assets UI_31
+  - first:
+      213: 6145601015326944267
+    second: Assets UI_32
+  - first:
+      213: 8929527332183803280
+    second: Assets UI_33
+  - first:
+      213: 3402386653589740648
+    second: Assets UI_34
+  - first:
+      213: -149071281504729169
+    second: Assets UI_35
+  - first:
+      213: -5450648984929017005
+    second: Assets UI_36
+  - first:
+      213: -8856925267477374545
+    second: Assets UI_37
+  - first:
+      213: -9052271915588843529
+    second: Assets UI_38
+  - first:
+      213: 2720110924009012234
+    second: Assets UI_39
+  - first:
+      213: 7762688874539945061
+    second: Assets UI_40
+  - first:
+      213: 8172900688201065461
+    second: Assets UI_41
+  - first:
+      213: -8816509476273030088
+    second: Assets UI_42
+  - first:
+      213: -7083576322334714455
+    second: Assets UI_43
+  - first:
+      213: 7386482717808234276
+    second: Assets UI_44
+  - first:
+      213: 5855048421471245272
+    second: Assets UI_45
+  - first:
+      213: -7751981890803385255
+    second: Assets UI_46
+  - first:
+      213: 7874295313751012179
+    second: Assets UI_47
+  - first:
+      213: 2363117646996054533
+    second: Assets UI_48
+  - first:
+      213: -5001579636763354768
+    second: Assets UI_49
+  - first:
+      213: -8404357474107349542
+    second: Assets UI_50
+  - first:
+      213: 5156944217201528033
+    second: Assets UI_51
+  - first:
+      213: 8955696923467650412
+    second: Assets UI_52
+  - first:
+      213: 2606326214136827515
+    second: Assets UI_53
+  - first:
+      213: 2018427461335573905
+    second: Assets UI_54
+  - first:
+      213: -3744450014816844093
+    second: Assets UI_55
+  - first:
+      213: -1345881346906565445
+    second: Assets UI_56
+  - first:
+      213: 7175183492206737042
+    second: Assets UI_57
+  - first:
+      213: 8057576750755796825
+    second: Assets UI_58
+  - first:
+      213: -3105360365125957427
+    second: Assets UI_59
+  - first:
+      213: -8307450204156691274
+    second: Assets UI_60
+  - first:
+      213: 1360561096227796433
+    second: Assets UI_61
+  - first:
+      213: 8321138945522458644
+    second: Assets UI_62
+  - first:
+      213: 5223949455462399163
+    second: Assets UI_63
+  - first:
+      213: -8618814878922485527
+    second: Assets UI_64
+  - first:
+      213: -4168691525156305990
+    second: Assets UI_65
+  - first:
+      213: -3321142497756333293
+    second: Assets UI_66
+  - first:
+      213: 7400092880333510207
+    second: Assets UI_67
+  - first:
+      213: 7857694092126265661
+    second: Assets UI_68
+  - first:
+      213: -2686842173539052962
+    second: Assets UI_69
+  - first:
+      213: -5527770726613762267
+    second: Assets UI_70
+  - first:
+      213: 2486466332639745960
+    second: Assets UI_71
+  - first:
+      213: -4564004118173693082
+    second: Assets UI_72
+  - first:
+      213: -446424426326709057
+    second: Assets UI_73
+  - first:
+      213: 947954587197931949
+    second: Assets UI_74
+  - first:
+      213: 6053608311450661363
+    second: Assets UI_75
+  - first:
+      213: 208462087000864001
+    second: Assets UI_76
+  - first:
+      213: 4740003924434523784
+    second: Assets UI_77
+  - first:
+      213: 4609149042497825827
+    second: Assets UI_78
+  - first:
+      213: 97783099820037573
+    second: Assets UI_79
+  - first:
+      213: 6104881229177346293
+    second: Assets UI_80
+  - first:
+      213: 5549754925517155168
+    second: Assets UI_81
+  - first:
+      213: 7413545448175358179
+    second: Assets UI_82
+  - first:
+      213: 6328690217333580599
+    second: Assets UI_83
+  - first:
+      213: -4673168381105030763
+    second: Assets UI_84
+  - first:
+      213: 6564831162882714488
+    second: Assets UI_85
+  - first:
+      213: -2908595546850704357
+    second: Assets UI_86
+  - first:
+      213: 8710253871894159659
+    second: Assets UI_87
+  - first:
+      213: -6511087274580530804
+    second: Assets UI_88
+  - first:
+      213: -8061661619227332343
+    second: Assets UI_89
+  - first:
+      213: 742435092476819365
+    second: Assets UI_90
+  - first:
+      213: 5875346273944515552
+    second: Assets UI_91
+  - first:
+      213: 9034152333144217968
+    second: Assets UI_92
+  - first:
+      213: -5534737629752909856
+    second: Assets UI_93
+  - first:
+      213: -1061100630228502768
+    second: Assets UI_94
+  - first:
+      213: -8451520482412141
+    second: Assets UI_95
+  - first:
+      213: 7300085968104256661
+    second: Assets UI_96
+  - first:
+      213: 2064207599519577888
+    second: Assets UI_97
+  - first:
+      213: 7344916819478290049
+    second: Assets UI_98
+  - first:
+      213: -6897641252523027461
+    second: Assets UI_99
+  - first:
+      213: -1092091227392509734
+    second: Assets UI_100
+  - first:
+      213: -33485104362745157
+    second: Assets UI_101
+  - first:
+      213: -6107589159201838493
+    second: Assets UI_102
+  - first:
+      213: -3600377449259210398
+    second: Assets UI_103
+  - first:
+      213: 5748056927512121626
+    second: Assets UI_104
+  - first:
+      213: -7192077025695474705
+    second: Assets UI_105
+  - first:
+      213: -6244972467341472473
+    second: Assets UI_106
+  - first:
+      213: 1939963700748525205
+    second: Assets UI_107
+  externalObjects: {}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 0
+    sRGBTexture: 1
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: 2048
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 1
+    mipBias: 0
+    wrapU: 1
+    wrapV: 1
+    wrapW: 1
+  nPOTScale: 0
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 2
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {x: 0.5, y: 0.5}
+  spritePixelsToUnits: 100
+  spriteBorder: {x: 0, y: 0, z: 0, w: 0}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 1
+  spriteTessellationMethod: 0
+  spriteTessellationDetail: -1
+  spriteGeometrySubdivision: -1
+  textureType: 8
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Standalone
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites:
+    - serializedVersion: 2
+      name: Assets UI_0
+      rect:
+        serializedVersion: 2
+        x: 75
+        y: 740
+        width: 356
+        height: 233
+      alignment: 0
+      pivot: {x: 0.5, y: 0.5}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: -1
+      bones: []
+      spriteID: 98b5142125c101830800000000000000
+      internalID: 4039760004570504073
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_1
+      rect:
+        serializedVersion: 2
+        x: 541
+        y: 742
+        width: 322
+        height: 205
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 15a4a8fbd65d58e4885c162b4cabd9bb
+      internalID: -9200205774080069637
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_2
+      rect:
+        serializedVersion: 2
+        x: 928
+        y: 727
+        width: 552
+        height: 227
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: b0d6064fbe2485b428aa7b40fb5eb12c
+      internalID: 4374768478074992284
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_3
+      rect:
+        serializedVersion: 2
+        x: 1092
+        y: 414
+        width: 375
+        height: 197
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 542a1d6ca7f31ee4a897b8c7e5c85660
+      internalID: -3678596449329570063
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_4
+      rect:
+        serializedVersion: 2
+        x: 764
+        y: 391
+        width: 252
+        height: 234
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9abeb0d9c5d16fe43addac2531628212
+      internalID: -4488384620433811076
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_5
+      rect:
+        serializedVersion: 2
+        x: 463
+        y: 386
+        width: 212
+        height: 248
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 56baf19fc69be7c43a21358828c10170
+      internalID: 9048203029918310230
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_6
+      rect:
+        serializedVersion: 2
+        x: 78
+        y: 381
+        width: 280
+        height: 278
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 255b7b7625119894d9a48c39da5291a8
+      internalID: -7882367477724092298
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_7
+      rect:
+        serializedVersion: 2
+        x: 165
+        y: 63
+        width: 160
+        height: 232
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 78aa057e34b089147980c942b9adfecc
+      internalID: -1639362629971693592
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_8
+      rect:
+        serializedVersion: 2
+        x: 491
+        y: 58
+        width: 478
+        height: 224
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 9b6d8e2d30c8c564b9d376676587233a
+      internalID: -5034326714084768070
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    - serializedVersion: 2
+      name: Assets UI_9
+      rect:
+        serializedVersion: 2
+        x: 1082
+        y: 44
+        width: 281
+        height: 269
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 0, y: 0, z: 0, w: 0}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: 8a6ef0e5ba0b65841a4371bc0c48fce5
+      internalID: 6591728115450928980
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 4910eab16c3076648912d9d2f440edc7
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries:
+      - key: SpriteEditor.SliceSettings
+        value: '{"sliceOnImport":false,"gridCellCount":{"x":1.0,"y":1.0},"gridSpriteSize":{"x":1536.0,"y":689.0},"gridSpriteOffset":{"x":0.0,"y":0.0},"gridSpritePadding":{"x":0.0,"y":0.0},"pivot":{"x":0.5,"y":0.5},"pivotPixels":{"x":0.0,"y":0.0},"autoSlicingMethod":0,"spriteAlignment":0,"pivotUnitMode":0,"slicingType":1,"keepEmptyRects":false,"isAlternate":false}'
+    nameFileIdTable:
+      Assets UI_0: 4039760004570504073
+      Assets UI_1: -9200205774080069637
+      Assets UI_2: 4374768478074992284
+      Assets UI_3: -3678596449329570063
+      Assets UI_4: -4488384620433811076
+      Assets UI_5: 9048203029918310230
+      Assets UI_6: -7882367477724092298
+      Assets UI_7: -1639362629971693592
+      Assets UI_8: -5034326714084768070
+      Assets UI_9: 6591728115450928980
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
