@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Audio;
 
 /// <summary>
 /// Mola (trampolim de erro, GDD 2.7.2). Fica no prefab da mola, que o Tabuleiro cria sob a peça
@@ -20,6 +21,19 @@ public class MolaErro : MonoBehaviour
     [Tooltip("Nome de um parâmetro Trigger que inicia a animação, se o seu Animator usar um. Vazio = não usa.")]
     [SerializeField] private string triggerDaAnimacao = "";
 
+    [Header("Áudio")]
+    [Tooltip("Clip de áudio reproduzido quando a mola é executada.")]
+    [SerializeField] private AudioClip somDaMola;
+    [Tooltip("Efeito de woosh reproduzido 0,2 segundo depois.")]
+    [SerializeField] private AudioClip somWoosh;
+    [Tooltip("Atraso do woosh em segundos.")]
+    [SerializeField] private float atrasoWoosh = 0.2f;
+    [Tooltip("Grupo SFX do Audio Mixer.")]
+    [SerializeField] private AudioMixerGroup mixerSFX;
+    [Tooltip("Volume do efeito sonoro.")]
+    [SerializeField, Range(0f, 1f)] private float volumeDoSom = 1f;
+
+
     [Header("Lançamento")]
     [Tooltip("Em que ponto da animação (0 = começo, 1 = fim) a mola lança a peça. Ajuste para casar com o momento em que a mola se solta.")]
     [SerializeField, Range(0f, 1f)] private float momentoDoLancamento = 0.45f;
@@ -31,12 +45,44 @@ public class MolaErro : MonoBehaviour
         animator = GetComponentInChildren<Animator>();
     }
 
+    private void TocarSom()
+    {
+        TocarClipIndependente(somDaMola, 0f, "Som_MolaErro");
+        TocarClipIndependente(somWoosh, Mathf.Max(0f, atrasoWoosh), "Som_Woosh_MolaErro");
+    }
+
+    private void TocarClipIndependente(AudioClip clip, float atraso, string nomeObjeto)
+    {
+        if (clip == null) return;
+
+        // O objeto de áudio é independente da mola e sobrevive à sua destruição.
+        GameObject objetoDoSom = new GameObject(nomeObjeto);
+        objetoDoSom.transform.position = transform.position;
+
+        AudioSource fonteDoSom = objetoDoSom.AddComponent<AudioSource>();
+        fonteDoSom.playOnAwake = false;
+        fonteDoSom.outputAudioMixerGroup = mixerSFX;
+        fonteDoSom.spatialBlend = 0f; // áudio 2D
+        fonteDoSom.clip = clip;
+        fonteDoSom.volume = volumeDoSom;
+
+        if (atraso > 0f)
+            fonteDoSom.PlayDelayed(atraso);
+        else
+            fonteDoSom.Play();
+
+        // Mantém o objeto vivo até o fim do clip, incluindo o atraso do woosh.
+        Destroy(objetoDoSom, atraso + clip.length);
+    }
+
     /// <summary>
     /// Toca a animação, chama "aoLancar" no momento do lançamento e termina quando a animação acaba.
     /// Use com "yield return".
     /// </summary>
     public IEnumerator Tocar(Action aoLancar)
     {
+        TocarSom();
+
         if (animator == null) animator = GetComponentInChildren<Animator>();
 
         if (animator != null)

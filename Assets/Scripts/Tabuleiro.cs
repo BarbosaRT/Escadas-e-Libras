@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
 #if UNITY_EDITOR
@@ -55,6 +56,15 @@ public class Tabuleiro : MonoBehaviour
     [SerializeField] private EscadaEvento prefabEscada;
     [Tooltip("Pausa depois da escada ficar pronta, antes da peça começar a subir.")]
     [SerializeField] private float pausaAposConstruirEscada = 0.35f;
+
+    [Header("Sons")]
+    [Tooltip("Grupo do Audio Mixer por onde os sons do tabuleiro saem (ex.: SFX). Vazio = saída padrão, sem mixer.")]
+    [SerializeField] private AudioMixerGroup grupoMixer;
+    [Tooltip("Toca quando a escada aparece.")]
+    [SerializeField] private AudioClip somEscada;
+    [SerializeField, Range(0f, 1f)] private float volumeEscada = 0.9f;
+    [Tooltip("Variação aleatória do pitch para cada lado (0 = sempre igual).")]
+    [SerializeField, Range(0f, 0.3f)] private float variacaoPitchEscada = 0.05f;
     // ---------- Estado público ----------
     /// <summary>Número da casa final (24 casas + final = 25).</summary>
     public int CasaFinal => casas.Count;
@@ -80,9 +90,15 @@ public class Tabuleiro : MonoBehaviour
     private bool rastreandoToque;
     private IReadOnlyList<Jogador> jogadoresPartida;
     private Vector2 posicaoApertou;
+    private AudioSource fonteSons;
 
     private void Awake()
     {
+        fonteSons = gameObject.AddComponent<AudioSource>();
+        fonteSons.playOnAwake = false;
+        fonteSons.spatialBlend = 0f; // 2D
+        fonteSons.outputAudioMixerGroup = grupoMixer;
+
         for (int i = 0; i < casas.Count; i++)
         {
             if (casas[i] == null)
@@ -338,6 +354,7 @@ public class Tabuleiro : MonoBehaviour
         EscadaEvento escada = Instantiate(prefabEscada);
         escada.Posicionar(pesInicio, pesFim, avanco);
         DesenharEscadaAbaixoDaPeca(escada, peca);
+        TocarSomEscada();
         yield return escada.Construir();
 
         if (pausaAposConstruirEscada > 0f) yield return new WaitForSeconds(pausaAposConstruirEscada);
@@ -364,6 +381,14 @@ public class Tabuleiro : MonoBehaviour
 
         jogador.casaAtual = casaDestino;
         escada.Desfazer();
+    }
+
+    private void TocarSomEscada()
+    {
+        if (somEscada == null) return;
+
+        fonteSons.pitch = 1f + UnityEngine.Random.Range(-variacaoPitchEscada, variacaoPitchEscada);
+        fonteSons.PlayOneShot(somEscada, volumeEscada);
     }
 
     private static void DesenharEscadaAbaixoDaPeca(EscadaEvento escada, PecaJogador peca)

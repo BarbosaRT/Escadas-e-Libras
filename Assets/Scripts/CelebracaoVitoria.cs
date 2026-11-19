@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using TMPro;
 
 /// <summary>
 /// Quando alguém vence: a câmera dá zoom no vencedor, cai confete e a peça fica pulando.
@@ -26,6 +27,12 @@ public class CelebracaoVitoria : MonoBehaviour
     [Header("Peça")]
     [SerializeField] private float alturaDoPulo = 1.6f;
 
+    [Header("UI")]
+    [Tooltip("Objeto da UI (desativado na cena) com os botões de voltar etc. como filhos. É ativado quando alguém vence.")]
+    [SerializeField] private GameObject painelVitoria;
+    [Tooltip("Texto (TextMeshPro) que receberá o nome do jogador vencedor.")]
+    [SerializeField] private TMP_Text textoVencedor;
+
     private Coroutine rotinaZoom;
     private ParticleSystem confete;
     private PecaJogador pecaVencedora;
@@ -36,6 +43,7 @@ public class CelebracaoVitoria : MonoBehaviour
     private void Start()
     {
         if (cam == null) cam = Camera.main;
+        if (painelVitoria != null) painelVitoria.SetActive(false);
         if (cameraFollow == null && cam != null) cameraFollow = cam.GetComponent<CameraFollow>();
 
         if (GameManager.Instance == null)
@@ -70,6 +78,9 @@ public class CelebracaoVitoria : MonoBehaviour
         rotinaZoom = StartCoroutine(RotinaZoom());
         IniciarConfete();
         pecaVencedora.ComecarComemoracao(alturaDoPulo);
+
+        if (textoVencedor != null) textoVencedor.text = vencedor.nome;
+        if (painelVitoria != null) painelVitoria.SetActive(true);
     }
 
     private IEnumerator RotinaZoom()
@@ -169,6 +180,8 @@ public class CelebracaoVitoria : MonoBehaviour
 
         if (confete != null) Destroy(confete.gameObject);
         confete = null;
+
+        if (painelVitoria != null) painelVitoria.SetActive(false);
 
         if (pecaVencedora != null) pecaVencedora.PararComemoracao();
         pecaVencedora = null;

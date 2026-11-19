@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Audio;
 #if UNITY_EDITOR
 using UnityEditor;
 #endif
@@ -52,6 +53,17 @@ public class PecaJogador : MonoBehaviour
     [Tooltip("Estica a peça no ar e achata ao pousar. 0 = sem efeito.")]
     [SerializeField, Range(0f, 0.3f)] private float esticarNoPulo = 0.1f;
 
+    [Header("Som dos passos")]
+    [Tooltip("Grupo do Audio Mixer por onde os passos saem (ex.: SFX). Vazio = saída padrão, sem mixer.")]
+    [SerializeField] private AudioMixerGroup grupoMixer;
+    [Tooltip("Sons de passo. Se houver mais de um, sorteia um a cada passo (sem repetir o anterior).")]
+    [SerializeField] private AudioClip[] sonsDePasso;
+    [SerializeField, Range(0f, 1f)] private float volumePasso = 0.8f;
+    [Tooltip("Pitch médio do passo.")]
+    [SerializeField, Range(0.5f, 1.5f)] private float pitchBasePasso = 1f;
+    [Tooltip("Variação aleatória do pitch para cada lado (ex.: 0.08 = entre 0.92 e 1.08 com base 1).")]
+    [SerializeField, Range(0f, 0.3f)] private float variacaoPitchPasso = 0.08f;
+
     [Header("Ao dividir a casa com outro jogador")]
     [Tooltip("Duração do pequeno deslize quando a peça abre espaço ou volta para o centro da casa.")]
     [SerializeField] private float duracaoDeslize = 0.3f;
@@ -99,10 +111,17 @@ public class PecaJogador : MonoBehaviour
     private SpriteRenderer[] spritesDaPeca;
     private int[] ordensOriginais;
     private bool ordemElevada;
+    private AudioSource fontePassos;
+    private int ultimoSomPasso = -1;
 
     private void Awake()
     {
         bloco = new MaterialPropertyBlock();
+
+        fontePassos = gameObject.AddComponent<AudioSource>();
+        fontePassos.playOnAwake = false;
+        fontePassos.spatialBlend = 0f; // 2D: o volume não depende da distância da câmera
+        fontePassos.outputAudioMixerGroup = grupoMixer;
 
         rotacaoBase = transform.rotation;
         escalaBase = transform.localScale;
@@ -237,12 +256,30 @@ public class PecaJogador : MonoBehaviour
             }
 
             AplicarPose(fim, 0f, 1f, 0f);
+            TocarPasso();
             aoChegar?.Invoke(i);
 
             if (pausaEntrePassos > 0f) yield return new WaitForSeconds(pausaEntrePassos);
         }
 
         yield return Assentar();
+    }
+
+    /// <summary>Toca o som de passo (ao pousar em cada casa) com uma pequena variação de pitch.</summary>
+    private void TocarPasso()
+    {
+        if (sonsDePasso == null || sonsDePasso.Length == 0) return;
+
+        int indice = UnityEngine.Random.Range(0, sonsDePasso.Length);
+        if (sonsDePasso.Length > 1 && indice == ultimoSomPasso)
+            indice = (indice + 1 + UnityEngine.Random.Range(0, sonsDePasso.Length - 1)) % sonsDePasso.Length;
+        ultimoSomPasso = indice;
+
+        var clip = sonsDePasso[indice];
+        if (clip == null) return;
+
+        fontePassos.pitch = pitchBasePasso + UnityEngine.Random.Range(-variacaoPitchPasso, variacaoPitchPasso);
+        fontePassos.PlayOneShot(clip, volumePasso);
     }
 
     /// <summary>

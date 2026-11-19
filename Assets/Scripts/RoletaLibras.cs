@@ -1,5 +1,6 @@
 using System;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.Events;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -9,7 +10,8 @@ using Random = UnityEngine.Random;
 /// Roleta CIRCULAR com números de 0 a 9 representados por sprites de sinais de Libras.
 /// - Os 10 itens ficam distribuídos em um círculo (36° entre cada um).
 /// - O disco colorido de fundo (campo "Disco") gira junto com os itens.
-/// - Gira com o dedo ou mouse arrastando em volta do centro, e com a roda do mouse.
+/// - Gira com o dedo ou mouse arrastando em volta do centro (a roda do mouse NÃO controla mais).
+/// - Sons: início do giro, "tic" a cada sinal que passa pelo topo (mais grave conforme desacelera) e aviso de fim.
 /// - A ordem dos números é sorteada a cada round (StartRound).
 /// - Inércia + snap: sempre para com um item exatamente na posição de seleção.
 ///
@@ -18,7 +20,7 @@ using Random = UnityEngine.Random;
 /// </summary>
 [RequireComponent(typeof(RectTransform))]
 public class RoletaLibras : MonoBehaviour,
-    IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler, IScrollHandler
+    IPointerDownHandler, IBeginDragHandler, IDragHandler, IEndDragHandler
 {
     private const int Quantidade = 10;
     private const float PassoGraus = 360f / Quantidade;
@@ -72,7 +74,6 @@ public class RoletaLibras : MonoBehaviour,
     [Header("Entrada")]
     [Tooltip("Distância mínima do centro para o arraste angular funcionar (evita giro louco no meio).")]
     [SerializeField] private float zonaMortaCentro = 30f;
-    [SerializeField] private bool inverterRodaMouse = false;
 
     [Header("Física")]
     [Tooltip("Quanto maior, mais rápido a inércia para.")]
@@ -80,6 +81,45 @@ public class RoletaLibras : MonoBehaviour,
     [SerializeField] private float velocidadeMaxima = 20f;      // itens por segundo
     [SerializeField] private float velocidadeParaSnap = 1.2f;   // abaixo disso, encaixa no item
     [SerializeField] private float tempoSnap = 0.15f;
+
+    [Header("Sons")]
+    [Tooltip("Grupo do Audio Mixer por onde os sons da roleta saem (ex.: SFX). Vazio = saída padrão, sem mixer.")]
+    [SerializeField] private AudioMixerGroup grupoMixer;
+    [Tooltip("Toca toda vez que um sinal passa pelo ponto de seleção (topo).")]
+    [SerializeField] private AudioClip somTick;
+    [Tooltip("Toca quando a roleta começa a girar.")]
+    [SerializeField] private AudioClip somInicio;
+    [Tooltip("Toca um pouco antes da roleta terminar de parar.")]
+    [SerializeField] private AudioClip somFim;
+    [SerializeField, Range(0f, 1f)] private float volumeTick = 0.7f;
+    [SerializeField, Range(0f, 1f)] private float volumeInicio = 1f;
+    [SerializeField, Range(0f, 1f)] private float volumeFim = 1f;
+    [Tooltip("Pitch do tick quando a roleta está quase parando (mais grave).")]
+    [SerializeField, Range(0.5f, 1f)] private float pitchLento = 0.8f;
+    [Tooltip("Pitch do tick na velocidade de referência (normal).")]
+    [SerializeField, Range(0.8f, 1.5f)] private float pitchRapido = 1f;
+    [Tooltip("Velocidade (itens/s) a partir da qual o pitch já é o normal.")]
+    [SerializeField] private float velocidadeReferenciaPitch = 12f;
+    [Tooltip("Quando a velocidade cai abaixo disso (itens/s), toca o som de fim. Use um valor maior que 'Velocidade Para Snap'.")]
+    [SerializeField] private float velocidadeSomFim = 3f;
+
+    [Header("Ponteiro (setinha que balança quando um sinal passa)")]
+    [Tooltip("Arraste aqui a setinha (RectTransform) que aponta para baixo, no topo da roleta.")]
+    [SerializeField] private RectTransform ponteiro;
+    [Tooltip("Se ligado, o script muda o pivot da setinha para o valor abaixo (mantendo ela no mesmo lugar visualmente).")]
+    [SerializeField] private bool ajustarPivotDoPonteiro = true;
+    [Tooltip("Ponto em que a setinha gira. (0.5, 1) = meio da borda de CIMA, onde ela fica 'presa'; a ponta embaixo balança.")]
+    [SerializeField] private Vector2 pivotDoPonteiro = new Vector2(0.5f, 1f);
+    [Tooltip("Força do empurrão que cada sinal dá na setinha (graus por segundo).")]
+    [SerializeField] private float impulsoPonteiro = 400f;
+    [Tooltip("Quanto maior, mais rápido a setinha volta para a posição de repouso.")]
+    [SerializeField] private float rigidezPonteiro = 400f;
+    [Tooltip("Quanto maior, menos a setinha balança de um lado para o outro ao voltar.")]
+    [SerializeField] private float amortecimentoPonteiro = 18f;
+    [Tooltip("Inclinação máxima da setinha, em graus.")]
+    [SerializeField] private float anguloMaximoPonteiro = 40f;
+    [Tooltip("Marque se a setinha estiver sendo empurrada para o lado errado.")]
+    [SerializeField] private bool inverterSentidoPonteiro = false;
 
     [Header("Eventos")]
     [Tooltip("Dispara toda vez que o número da posição de seleção muda (enquanto gira).")]
@@ -99,6 +139,9 @@ public class RoletaLibras : MonoBehaviour,
     private float ultimoAnguloPonteiro;
     private bool interagivel = true;
     private CanvasGroup grupoCanvas;
+    private AudioSource fonteTick, fonteEfeitos;
+    private bool giroAtivo, somFimTocado;
+    private float anguloPonteiro, velAngularPonteiro, rotacaoBasePonteiro;
 
     /// <summary>
     /// Quando falso, a roleta ignora toques E deixa de bloquear o raycast (não atrapalha
@@ -153,6 +196,15 @@ public class RoletaLibras : MonoBehaviour,
         if (ajustesPorNumero == null || ajustesPorNumero.Length != Quantidade)
             Array.Resize(ref ajustesPorNumero, Quantidade);
 
+        fonteTick = gameObject.AddComponent<AudioSource>();
+        fonteTick.playOnAwake = false;
+        fonteTick.outputAudioMixerGroup = grupoMixer;
+        fonteEfeitos = gameObject.AddComponent<AudioSource>();
+        fonteEfeitos.playOnAwake = false;
+        fonteEfeitos.outputAudioMixerGroup = grupoMixer;
+
+        PrepararPonteiro();
+
         ConstruirItens();
     }
 
@@ -180,10 +232,12 @@ public class RoletaLibras : MonoBehaviour,
         {
             scrollPos += velocidade * dt;
             velocidade *= Mathf.Exp(-atrito * dt);
+            if (giroAtivo && !somFimTocado && Mathf.Abs(velocidade) < velocidadeSomFim) TocarFim();
             if (Mathf.Abs(velocidade) < velocidadeParaSnap) IrParaMaisProximo();
         }
 
         AtualizarVisual();
+        AtualizarPonteiro(dt);
     }
 
     // ---------- API pública ----------
@@ -206,6 +260,7 @@ public class RoletaLibras : MonoBehaviour,
         velocidade = 0f;
         temAlvo = false;
         aguardandoParar = false;
+        giroAtivo = false;
         ultimoIndice = -1;
         Interagivel = true;
         AtualizarVisual();
@@ -242,6 +297,10 @@ public class RoletaLibras : MonoBehaviour,
         temAlvo = false;
         velocidade = 0f;
         AnguloDoPonteiro(e, out ultimoAnguloPonteiro);
+
+        giroAtivo = true;
+        somFimTocado = false;
+        if (somInicio != null) fonteEfeitos.PlayOneShot(somInicio, volumeInicio);
     }
 
     public void OnDrag(PointerEventData e)
@@ -268,17 +327,6 @@ public class RoletaLibras : MonoBehaviour,
         aguardandoParar = true;
 
         if (Mathf.Abs(velocidade) < velocidadeParaSnap) IrParaMaisProximo();
-    }
-
-    public void OnScroll(PointerEventData e)
-    {
-        if (!Interagivel || e.scrollDelta.y == 0f) return;
-
-        float passo = Mathf.Sign(e.scrollDelta.y) * (inverterRodaMouse ? -1f : 1f);
-        alvo = (temAlvo ? alvo : Mathf.Round(scrollPos)) + passo;
-        temAlvo = true;
-        velocidade = 0f;
-        aguardandoParar = true;
     }
 
     // ---------- Internos ----------
@@ -341,6 +389,11 @@ public class RoletaLibras : MonoBehaviour,
         int indice = Indice(Mathf.RoundToInt(scrollPos));
         if (indice != ultimoIndice)
         {
+            if (ultimoIndice != -1)
+            {
+                TocarTick();
+                EmpurrarPonteiro(Mathf.RoundToInt(Wrap(indice - ultimoIndice)));
+            }
             ultimoIndice = indice;
             itens[indice].transform.SetAsLastSibling(); // item selecionado desenhado por cima
             aoMudarNumero?.Invoke(ordem[indice]);
@@ -349,6 +402,7 @@ public class RoletaLibras : MonoBehaviour,
 
     private void IrParaMaisProximo()
     {
+        if (giroAtivo && !somFimTocado) TocarFim();
         alvo = Mathf.Round(scrollPos + velocidade * 0.1f);
         temAlvo = true;
         velocidade = 0f;
@@ -360,12 +414,82 @@ public class RoletaLibras : MonoBehaviour,
         temAlvo = false;
         velocidade = 0f;
         velSnap = 0f;
+        giroAtivo = false;
 
         if (aguardandoParar)
         {
             aguardandoParar = false;
             aoParar?.Invoke(NumeroAtual);
         }
+    }
+
+    // ---------- Ponteiro ----------
+    private void PrepararPonteiro()
+    {
+        if (ponteiro == null) return;
+
+        if (ajustarPivotDoPonteiro)
+        {
+            // Troca o pivot sem a setinha "pular" de lugar: compensa a posição pelo deslocamento do pivot.
+            Vector2 delta = pivotDoPonteiro - ponteiro.pivot;
+            Vector2 tamanho = ponteiro.rect.size;
+            Vector3 escala = ponteiro.localScale;
+            Vector2 deslocamento = new Vector2(delta.x * tamanho.x * escala.x, delta.y * tamanho.y * escala.y);
+
+            ponteiro.pivot = pivotDoPonteiro;
+            ponteiro.anchoredPosition += (Vector2)(ponteiro.localRotation * deslocamento);
+        }
+
+        rotacaoBasePonteiro = ponteiro.localEulerAngles.z;
+    }
+
+    /// <summary>"passo" > 0: a roleta girou no sentido de aumentar scrollPos (itens passam para a esquerda no topo).</summary>
+    private void EmpurrarPonteiro(int passo)
+    {
+        if (ponteiro == null || passo == 0) return;
+
+        // Item passando para a esquerda empurra a ponta (embaixo do pivot) para a esquerda = rotação negativa.
+        float sinal = -Mathf.Sign(passo) * (inverterSentidoPonteiro ? -1f : 1f);
+        velAngularPonteiro += sinal * impulsoPonteiro;
+    }
+
+    private void AtualizarPonteiro(float dt)
+    {
+        if (ponteiro == null) return;
+
+        dt = Mathf.Min(dt, 1f / 30f); // evita instabilidade em quedas de FPS
+
+        // Mola amortecida: puxa a setinha de volta para 0°.
+        float aceleracao = -rigidezPonteiro * anguloPonteiro - amortecimentoPonteiro * velAngularPonteiro;
+        velAngularPonteiro += aceleracao * dt;
+        anguloPonteiro += velAngularPonteiro * dt;
+
+        if (Mathf.Abs(anguloPonteiro) > anguloMaximoPonteiro)
+        {
+            float lado = Mathf.Sign(anguloPonteiro);
+            anguloPonteiro = lado * anguloMaximoPonteiro;
+            if (velAngularPonteiro * lado > 0f) velAngularPonteiro = 0f;
+        }
+
+        ponteiro.localRotation = Quaternion.Euler(0f, 0f, rotacaoBasePonteiro + anguloPonteiro);
+    }
+
+    // ---------- Sons ----------
+    private void TocarTick()
+    {
+        if (somTick == null) return;
+
+        // Durante o snap final a roleta já está lenta: usa o pitch mais grave.
+        float v = temAlvo ? 0f : Mathf.Abs(velocidade);
+        float t = Mathf.Clamp01(v / Mathf.Max(0.01f, velocidadeReferenciaPitch));
+        fonteTick.pitch = Mathf.Lerp(pitchLento, pitchRapido, t);
+        fonteTick.PlayOneShot(somTick, volumeTick);
+    }
+
+    private void TocarFim()
+    {
+        somFimTocado = true;
+        if (somFim != null) fonteEfeitos.PlayOneShot(somFim, volumeFim);
     }
 
     /// <summary>Ângulo (graus) do ponteiro em relação ao centro da roleta. Retorna false se estiver na zona morta.</summary>

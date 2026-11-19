@@ -131,5 +131,10 @@ MonoBehaviour:
   animator: {fileID: 1269612886177120696}
   estadoDaAnimacao: 
   triggerDaAnimacao: 
+  somDaMola: {fileID: 8300000, guid: 67e0570d7b25103479b31496b4bf0732, type: 3}
+  somWoosh: {fileID: 8300000, guid: e213cd8a4e2252e4cb2d5e19f02c09ff, type: 3}
+  atrasoWoosh: 0
+  mixerSFX: {fileID: 24300002, guid: d8886df21f87f534e845923a995b641f, type: 2}
+  volumeDoSom: 1
   momentoDoLancamento: 0.45
   duracaoReserva: 0.6
