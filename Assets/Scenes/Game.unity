@@ -1783,7 +1783,7 @@ ParticleSystem:
     startSize:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.265
+      scalar: 0.14
       minScalar: 0.065
       maxCurve:
         serializedVersion: 2
@@ -1800,7 +1800,7 @@ ParticleSystem:
     startSizeY:
       serializedVersion: 3
       minMaxState: 0
-      scalar: 0.208
+      scalar: 0.11
       minScalar: 0.108
       maxCurve:
         serializedVersion: 2
@@ -1916,7 +1916,7 @@ ParticleSystem:
     donutRadius: 0.2
     m_Position: {x: 0, y: 0, z: -2.125}
     m_Rotation: {x: 0, y: 0, z: 0}
-    m_Scale: {x: 7, y: 1.38, z: 1.31}
+    m_Scale: {x: 2.12, y: 1.04, z: 2.73}
     placementMode: 0
     m_MeshMaterialIndex: 0
     m_MeshNormalOffset: 0
@@ -7516,7 +7516,7 @@ MonoBehaviour:
   pausaAposConstruirEscada: 0.35
   grupoMixer: {fileID: 24300002, guid: d8886df21f87f534e845923a995b641f, type: 2}
   somEscada: {fileID: 8300000, guid: 0ec2201fe04598344b6a87e26926cd62, type: 3}
-  volumeEscada: 0.9
+  volumeEscada: 0.8
   variacaoPitchEscada: 0.05
 --- !u!1 &795421657
 GameObject:
@@ -8960,6 +8960,7 @@ GameObject:
   - component: {fileID: 1111620156}
   - component: {fileID: 1111620155}
   - component: {fileID: 1111620159}
+  - component: {fileID: 1111620160}
   m_Layer: 5
   m_Name: Canvas (1)
   m_TagString: Untagged
@@ -9091,6 +9092,24 @@ MonoBehaviour:
     conteudo: {fileID: 310322843}
   loop: 1
   paginaInicial: 0
+--- !u!114 &1111620160
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1111620154}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9155aa362f457b849b06f49409b58722, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ControleVolume
+  mixerMusica: {fileID: 24100000, guid: 3f385b4a4051bec47ab3a1a457f7e3a5, type: 2}
+  sliderMusica: {fileID: 1565468718}
+  parametroMusica: MusicaVolume
+  mixerSFX: {fileID: 24100000, guid: d8886df21f87f534e845923a995b641f, type: 2}
+  sliderSFX: {fileID: 196842603}
+  parametroSFX: SFXVolume
 --- !u!1 &1142677556
 GameObject:
   m_ObjectHideFlags: 0
@@ -10170,7 +10189,7 @@ MonoBehaviour:
   volumeTick: 0.7
   volumeInicio: 1
   volumeFim: 1
-  pitchLento: 0.8
+  pitchLento: 0.9
   pitchRapido: 1
   velocidadeReferenciaPitch: 12
   velocidadeSomFim: 1

@@ -183,8 +183,9 @@ public class Tabuleiro : MonoBehaviour
         if (distancia <= 0) return; // casa atrás da peça (ou a que ela está)
 
         // Casa já selecionada: desativa ela e tudo que vem depois. Senão: seleciona até ela.
-        bool jaSelecionada = distancia <= QuantidadeSelecionada;
-        DefinirQuantidade(jaSelecionada ? distancia - 1 : distancia);
+        // bool jaSelecionada = distancia <= QuantidadeSelecionada;
+        // DefinirQuantidade(jaSelecionada ? distancia - 1 : distancia);
+        DefinirQuantidade(distancia);
     }
 
     private void DefinirQuantidade(int nova)
