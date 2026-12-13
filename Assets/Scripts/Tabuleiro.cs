@@ -75,8 +75,6 @@ public class Tabuleiro : MonoBehaviour
     [SerializeField] private Sprite[] spritesRecuo = new Sprite[5];
     [Tooltip("Pausa entre um lançamento e o próximo quando a peça cai em outro trampolim.")]
     [SerializeField] private float pausaEntreTrampolins = 0.4f;
-    [Tooltip("Escreve no Console onde cada trampolim ficou, o recuo sorteado e o sprite usado (útil para conferir o sorteio).")]
-    [SerializeField] private bool logDosTrampolins = true;
     [Tooltip("Primeira casa (número da casa, 1 = Casa 1) que pode receber trampolim. A casa final nunca recebe.")]
     [SerializeField, Min(1)] private int primeiraCasaComTrampolim = 3;
 
@@ -147,21 +145,11 @@ public class Tabuleiro : MonoBehaviour
         {
             if (casas[i] == null)
             {
-                Debug.LogError("[Tabuleiro] Há uma casa vazia na posição " + i + " da lista.", this);
                 continue;
             }
 
             casas[i].Inicializar(this, i);
-
-            if (casas[i].GetComponent<Collider2D>() == null && casas[i].GetComponent<Collider>() == null)
-                Debug.LogWarning("[Tabuleiro] O tile '" + casas[i].name + "' não tem Collider2D/Collider e não poderá ser clicado.", casas[i]);
         }
-    }
-
-    private void Start()
-    {
-        if (ObterCamera() == null)
-            Debug.LogWarning("[Tabuleiro] Nenhuma câmera encontrada: arraste a câmera no campo 'Camera Do Tabuleiro'.", this);
     }
 
     private void Update()
@@ -329,9 +317,6 @@ public class Tabuleiro : MonoBehaviour
         int casaDoErro = jogador.casaAtual;
         int casaDestino = Mathf.Max(0, casaDeOrigem - recuo);
 
-        if (logDosTrampolins)
-            Debug.Log("[Tabuleiro] ERRO de quantidade: a mola do erro leva a peça da casa " + casaDeOrigem + " para a casa " + casaDestino + " (não é trampolim).");
-
         // Antes da mola: o indicador mostra a casa onde a peça está e conta até a casa certa.
         if (casaCerta >= 0)
             yield return RotinaIndicadorDeCasa(jogador, casaDeOrigem, casaDoErro, casaCerta);
@@ -358,9 +343,6 @@ public class Tabuleiro : MonoBehaviour
 
             int casaDestino = Mathf.Max(0, casa - recuo);
 
-            if (logDosTrampolins)
-                Debug.Log("[Tabuleiro] Peça parou no trampolim da Casa " + casa + ": recua " + recuo + " (vai para a casa " + casaDestino + ").");
-
             yield return RotinaMolaELancamento(jogador, casa, casaDestino);
             jogador.casaAtual = casaDestino;
 
@@ -381,10 +363,6 @@ public class Tabuleiro : MonoBehaviour
         {
             mola = Instantiate(prefabMola, peca.PosicaoDosPes() + deslocamentoDaMola, prefabMola.transform.rotation);
             if (desenharMolaAbaixoDaPeca) DesenharAbaixoDaPeca(mola, peca);
-        }
-        else
-        {
-            Debug.LogWarning("[Tabuleiro] Nenhum prefab de mola definido: a peça será lançada sem a mola.", this);
         }
 
         bool voando = false;
@@ -433,10 +411,6 @@ public class Tabuleiro : MonoBehaviour
         {
             indicador = Instantiate(prefabIndicador, PosicaoDoIndicador(peca, casaInicial), Quaternion.identity);
             indicador.DesenharAcimaDe(peca);
-        }
-        else
-        {
-            Debug.LogWarning("[Tabuleiro] Nenhum prefab de indicador de casa definido: a contagem mostrará só os tiles.", this);
         }
         IndicadorAtivo = indicador != null ? indicador.transform : null;
 
@@ -532,7 +506,6 @@ public class Tabuleiro : MonoBehaviour
 
         if (prefabEscada == null)
         {
-            Debug.LogWarning("[Tabuleiro] Nenhum prefab de escada definido.", this);
             yield break;
         }
 
@@ -690,17 +663,6 @@ public class Tabuleiro : MonoBehaviour
             if (tile != null) tile.RemoverTrampolim();
         }
 
-        if (spritesRecuo == null || spritesRecuo.Length < RecuoMaximoTrampolim)
-            Debug.LogWarning("[Tabuleiro] Preencha os " + RecuoMaximoTrampolim + " sprites de recuo (1 a 5) em 'Sprites Recuo'.", this);
-
-        if (spritesRecuo != null)
-        {
-            for (int a = 0; a < spritesRecuo.Length; a++)
-                for (int b = a + 1; b < spritesRecuo.Length; b++)
-                    if (spritesRecuo[a] != null && spritesRecuo[a] == spritesRecuo[b])
-                        Debug.LogWarning("[Tabuleiro] 'Sprites Recuo' tem o mesmo sprite nas posições " + a + " e " + b + ".", this);
-        }
-
         // Casas elegíveis (índices na lista): da primeira permitida até a anterior à casa final.
         var elegiveis = new List<int>();
         for (int i = Mathf.Max(0, primeiraCasaComTrampolim - 1); i < casas.Count - 1; i++)
@@ -715,19 +677,12 @@ public class Tabuleiro : MonoBehaviour
             (elegiveis[i], elegiveis[j]) = (elegiveis[j], elegiveis[i]);
         }
 
-        if (quantidade > elegiveis.Count)
-            Debug.LogWarning("[Tabuleiro] Pediu " + quantidade + " trampolins, mas só há " + elegiveis.Count + " casas elegíveis.", this);
-
         int total = Mathf.Clamp(quantidade, 0, elegiveis.Count);
         for (int k = 0; k < total; k++)
         {
             int recuo = UnityEngine.Random.Range(1, RecuoMaximoTrampolim + 1); // 1 a 5, mesma chance
             Sprite sinal = spritesRecuo != null && recuo - 1 < spritesRecuo.Length ? spritesRecuo[recuo - 1] : null;
             casas[elegiveis[k]].DefinirTrampolim(recuo, sinal);
-
-            if (logDosTrampolins)
-                Debug.Log("[Tabuleiro] Trampolim na Casa " + (elegiveis[k] + 1) + " ('" + casas[elegiveis[k]].name + "'): recua " +
-                          recuo + " | sprite: " + (sinal != null ? sinal.name : "NENHUM (slot vazio)"), casas[elegiveis[k]]);
         }
     }
 
@@ -850,7 +805,6 @@ public class Tabuleiro : MonoBehaviour
         }
 
         EditorUtility.SetDirty(this);
-        Debug.Log("[Tabuleiro] " + casas.Count + " casas registradas, na ordem da hierarquia (o primeiro filho é a Casa 1).", this);
     }
 #endif
 }

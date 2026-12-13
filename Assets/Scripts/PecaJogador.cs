@@ -10,7 +10,7 @@ using UnityEditor;
 /// <summary>
 /// Peça (boneco) de um jogador no tabuleiro.
 /// - Pinta o corpo com a cor do jogador (funciona com SpriteRenderer 2D e com Renderers 3D).
-/// - Mostra um outline pulsante quando é a vez deste jogador (GDD 2.1).
+/// - Mostra um outline preto quando é a vez deste jogador (GDD 2.1).
 /// - Caminha de casa em casa dando pulinhos e balançando de um lado para o outro.
 /// - Usa um PONTO DOS PÉS como pivot: é ele que pousa no centro de cada casa, e o balanço e a
 ///   esticada giram em torno dele (a peça "gira nos pés", não no centro do sprite).
@@ -29,13 +29,8 @@ public class PecaJogador : MonoBehaviour
     [SerializeField] private Renderer[] renderersCorpo;
 
     [Header("Outline de turno")]
-    [Tooltip("Objeto filho que representa o contorno (ex.: cópia maior do sprite atrás da peça).")]
-    [SerializeField] private GameObject objetoOutline;
-    [Tooltip("Renderers do outline, para pintar com a cor abaixo. Pode ficar vazio.")]
-    [SerializeField] private Renderer[] renderersOutline;
-    [SerializeField] private Color corOutline = Color.white;
-    [SerializeField] private float velocidadePulso = 3f;
-    [SerializeField, Range(0f, 0.3f)] private float amplitudePulso = 0.06f;
+    [SerializeField] private Material materialContorno;
+    private Material[] materiaisOriginais;
 
     [Header("Movimento pelo tabuleiro")]
     [Tooltip("Tempo de cada passo (de uma casa para a seguinte).")]
@@ -74,7 +69,7 @@ public class PecaJogador : MonoBehaviour
     [Tooltip("Altura máxima do voo, em unidades do mundo.")]
     [SerializeField] private float alturaCambalhota = 2f;
     [Tooltip("Quanto a peça cresce no ponto mais alto (efeito de vir em direção à câmera). 1 = não cresce.")]
-    [SerializeField] private float escalaMaximaNoVoo = 2.4f;
+    [SerializeField] private float escalaMaximaNoVoo = 2.8f;
     [Tooltip("Quantas voltas completas a peça dá no ar.")]
     [SerializeField, Range(1, 4)] private int voltasNoAr = 1;
     [Tooltip("Inverte o sentido da cambalhota.")]
@@ -100,11 +95,16 @@ public class PecaJogador : MonoBehaviour
     private static readonly int IdBaseColor = Shader.PropertyToID("_BaseColor");
 
     private MaterialPropertyBlock bloco;
-    private Vector3 escalaOutlineBase = Vector3.one;
-    private bool destacada;
     private Coroutine rotinaComemoracao;
     private Quaternion rotacaoBase;
     private Vector3 escalaBase;
+    private float? alturaCameraEmVoo;
+    public float AlturaCamera => alturaCameraEmVoo ?? transform.position.y;
+
+    private static float FatorDistancia(Vector3 inicio, Vector3 fim, float referencia)
+    {
+        return Mathf.Clamp(Mathf.Sqrt(Vector3.Distance(inicio, fim) / referencia), 0.55f, 1.6f);
+    }
     private Vector3 pesLocal; // posição dos pés no espaço local da peça (sem escala)
     private Coroutine rotinaDeslize;
     private Vector3 centroLocal; // centro do corpo no espaço local (a cambalhota gira em torno dele)
@@ -144,21 +144,14 @@ public class PecaJogador : MonoBehaviour
 
         PosicaoInicialDosPes = PosicaoDosPes();
 
-        if (objetoOutline != null)
+        if (materialContorno != null && renderersCorpo != null)
         {
-            escalaOutlineBase = objetoOutline.transform.localScale;
-            objetoOutline.SetActive(false);
+            materiaisOriginais = new Material[renderersCorpo.Length];
+            for (int i = 0; i < renderersCorpo.Length; i++)
+                if (renderersCorpo[i] is SpriteRenderer sprite)
+                    materiaisOriginais[i] = sprite.sharedMaterial;
         }
     }
-
-    private void Update()
-    {
-        if (!destacada || objetoOutline == null) return;
-
-        float pulso = 1f + Mathf.Sin(Time.unscaledTime * velocidadePulso) * amplitudePulso;
-        objetoOutline.transform.localScale = escalaOutlineBase * pulso;
-    }
-
     // ---------- Jogador / aparência ----------
 
     /// <summary>Liga esta peça a um jogador e aplica a cor dele.</summary>
@@ -168,20 +161,19 @@ public class PecaJogador : MonoBehaviour
         jogador.peca = this;
 
         Pintar(renderersCorpo, jogador.UnityColor);
-        Pintar(renderersOutline, corOutline);
         DefinirDestaque(false);
     }
 
     /// <summary>Liga/desliga o outline de "esta é a peça que deve ser movimentada".</summary>
     public void DefinirDestaque(bool ativo)
     {
-        destacada = ativo;
-        if (objetoOutline == null) return;
-
-        objetoOutline.SetActive(ativo);
-        if (!ativo) objetoOutline.transform.localScale = escalaOutlineBase;
+        if (materiaisOriginais == null) return;
+        for (int i = 0; i < renderersCorpo.Length; i++)
+        {
+            if (renderersCorpo[i] is SpriteRenderer sprite)
+                sprite.sharedMaterial = ativo ? materialContorno : materiaisOriginais[i];
+        }
     }
-
     // ---------- Posição dos pés ----------
 
     /// <summary>Posição atual dos pés da peça no mundo.</summary>
@@ -221,6 +213,7 @@ public class PecaJogador : MonoBehaviour
     {
         PararComemoracao();
         PararDeslize();
+        alturaCameraEmVoo = null;
         AplicarOrdemNoVoo(false);
         AplicarPose(PosicaoInicialDosPes, 0f, 0f, 0f);
     }
@@ -240,6 +233,7 @@ public class PecaJogador : MonoBehaviour
 
             Vector3 inicio = PosicaoDosPes();
             Vector3 fim = destinos[i];
+            float alturaPasso = FatorDistancia(inicio, fim, 1f);
             float sinal = (i % 2 == 0) ? 1f : -1f; // alterna o lado do balanço a cada passo
 
             float duracao = Mathf.Max(0.05f, duracaoPasso);
@@ -251,7 +245,7 @@ public class PecaJogador : MonoBehaviour
                 // Balanço: começa e termina em pé (arco = 0) e vai de um lado ao outro no meio do passo.
                 float balanco = Mathf.Sin(p * Mathf.PI * 2f * balancosPorPasso) * arco * anguloBalanco * sinal;
 
-                AplicarPose(Vector3.Lerp(inicio, fim, p), arco, 1f, balanco);
+                AplicarPose(Vector3.Lerp(inicio, fim, p), arco, alturaPasso, balanco);
                 yield return null;
             }
 
@@ -340,6 +334,8 @@ public class PecaJogador : MonoBehaviour
         // Distância (no mundo) dos pés até o centro do corpo, na pose de repouso.
         Vector3 pesParaCentro = DeslocamentoDoCentro(rotacaoBase, escalaBase) - DeslocamentoDosPes(rotacaoBase, escalaBase);
 
+        float alturaVoo = alturaCambalhota * FatorDistancia(inicio, destinoPes, 4f);
+        float deslocamentoY = transform.position.y - inicio.y;
         AplicarOrdemNoVoo(true);
 
         for (float t = 0f; t < duracao; t += Time.deltaTime)
@@ -347,8 +343,10 @@ public class PecaJogador : MonoBehaviour
             float p = t / duracao;
             float arco = Mathf.Sin(p * Mathf.PI);
 
-            Vector3 pes = Vector3.Lerp(inicio, destinoPes, Mathf.SmoothStep(0f, 1f, p))
-                          + eixoPulo.normalized * (arco * alturaCambalhota);
+            Vector3 chao = Vector3.Lerp(inicio, destinoPes, Mathf.SmoothStep(0f, 1f, p));
+            alturaCameraEmVoo = chao.y + deslocamentoY;
+            Vector3 pes = chao
+                          + eixoPulo.normalized * (arco * alturaVoo);
 
             float angulo = voltasNoAr * 360f * sentido * Mathf.SmoothStep(0f, 1f, p);
             float escala = Mathf.Lerp(1f, escalaMaximaNoVoo, arco); // cresce até o topo e diminui na descida
@@ -358,6 +356,7 @@ public class PecaJogador : MonoBehaviour
         }
 
         AplicarPoseDeVoo(destinoPes, pesParaCentro, 0f, 1f);
+        alturaCameraEmVoo = null;
         AplicarOrdemNoVoo(false);
 
         yield return Assentar();

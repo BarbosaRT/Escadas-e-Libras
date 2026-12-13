@@ -3018,6 +3018,24 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1622306998}
   m_CullTransparentMesh: 1
+--- !u!114 &1111620160
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1759796380}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9155aa362f457b849b06f49409b58722, type: 3}
+  m_Name:
+  m_EditorClassIdentifier: Assembly-CSharp::ControleVolume
+  mixerMusica: {fileID: 24100000, guid: 3f385b4a4051bec47ab3a1a457f7e3a5, type: 2}
+  sliderMusica: {fileID: 0}
+  parametroMusica: MusicaVolume
+  mixerSFX: {fileID: 24100000, guid: d8886df21f87f534e845923a995b641f, type: 2}
+  sliderSFX: {fileID: 0}
+  parametroSFX: SFXVolume
 --- !u!1 &1759796380
 GameObject:
   m_ObjectHideFlags: 0
@@ -3030,6 +3048,7 @@ GameObject:
   - component: {fileID: 1759796382}
   - component: {fileID: 1759796381}
   - component: {fileID: 1759796384}
+  - component: {fileID: 1111620160}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera

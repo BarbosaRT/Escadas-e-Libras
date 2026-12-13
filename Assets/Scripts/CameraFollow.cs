@@ -22,7 +22,7 @@ public class CameraFollow : MonoBehaviour
     private float posicaoInicialX;
     private float posicaoInicialZ;
 
-    private Transform personagemAtual;
+    private Jogador jogadorLancado;
 
     private void Start()
     {
@@ -43,14 +43,15 @@ public class CameraFollow : MonoBehaviour
         // Durante a contagem do erro, a câmera segue o indicador; fora dela, a peça do jogador da vez.
         Transform indicador = Tabuleiro.IndicadorAtivo;
         bool seguindoIndicador = indicador != null;
-        personagemAtual = seguindoIndicador ? indicador : jogador.peca.transform;
+        // Mantem o enquadramento entre molas e durante a pausa antes da troca.
+        if (jogadorLancado != jogador || GameManager.Instance.Estado == EstadoPartida.Preparando)
+            jogadorLancado = null;
+        if (Tabuleiro.PecaSendoLancada)
+            jogadorLancado = jogador;
 
-        // Posição desejada no eixo Y
-        float offsetAtual = seguindoIndicador ? offsetIndicador
-                          : Tabuleiro.PecaSendoLancada ? offsetLancamento
-                          : offset;
-        float alvoY = personagemAtual.position.y + offsetAtual;
-
+        float alvoY = seguindoIndicador ? indicador.position.y + offsetIndicador
+            : jogadorLancado != null ? jogador.peca.AlturaCamera + offsetLancamento
+            : jogador.peca.transform.position.y + offset;
         // Aplica os limites
         alvoY = Mathf.Clamp(
             alvoY,
