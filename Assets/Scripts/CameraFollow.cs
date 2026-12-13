@@ -1,10 +1,11 @@
-
 using UnityEngine;
 
 public class CameraFollow : MonoBehaviour
 {
     [Header("Configurações")]
     [SerializeField] private float suavidade = 3f;
+    [Tooltip("Suavidade quando a câmera segue o indicador de casa (contagem do erro). Maior = acompanha mais rápido.")]
+    [SerializeField] private float suavidadeIndicador = 6f;
 
     [Header("Limites do movimento Y")]
     [SerializeField] private float limiteMinimoY = 0f;
@@ -12,6 +13,10 @@ public class CameraFollow : MonoBehaviour
 
     [Header("Offset Y")]
     [SerializeField] private float offset = 0f;
+    [Tooltip("Offset Y usado só quando a câmera segue o indicador de casa (contagem do erro).")]
+    [SerializeField] private float offsetIndicador = 0f;
+    [Tooltip("Offset Y usado só enquanto a peça é lançada para trás pela mola.")]
+    [SerializeField] private float offsetLancamento = 0f;
 
     private float posicaoInicialY;
     private float posicaoInicialX;
@@ -35,10 +40,16 @@ public class CameraFollow : MonoBehaviour
 
         if (jogador == null || jogador.peca == null) return;
 
-        personagemAtual = jogador.peca.transform;
+        // Durante a contagem do erro, a câmera segue o indicador; fora dela, a peça do jogador da vez.
+        Transform indicador = Tabuleiro.IndicadorAtivo;
+        bool seguindoIndicador = indicador != null;
+        personagemAtual = seguindoIndicador ? indicador : jogador.peca.transform;
 
         // Posição desejada no eixo Y
-        float alvoY = personagemAtual.position.y + offset;
+        float offsetAtual = seguindoIndicador ? offsetIndicador
+                          : Tabuleiro.PecaSendoLancada ? offsetLancamento
+                          : offset;
+        float alvoY = personagemAtual.position.y + offsetAtual;
 
         // Aplica os limites
         alvoY = Mathf.Clamp(
@@ -51,7 +62,7 @@ public class CameraFollow : MonoBehaviour
         float novaY = Mathf.Lerp(
             transform.position.y,
             alvoY,
-            suavidade * Time.deltaTime
+            (seguindoIndicador ? suavidadeIndicador : suavidade) * Time.deltaTime
         );
 
         // Altera somente o eixo Y

@@ -63,6 +63,10 @@ public class GameManager : MonoBehaviour
 
     [Header("Fluxo")]
     [SerializeField] private float pausaEntreTurnos = 0.4f;
+    [Header("Trampolins fixos")]
+    [Tooltip("Quantos trampolins são distribuídos (casas aleatórias, recuo de 1 a 5) no início de cada partida.")]
+    [SerializeField, Min(0)] private int quantidadeDeTrampolins = 4;
+
     [Header("Eventos especiais")]
     [Tooltip("Chance de surgir uma escada quando o jogador acerta a casa.")]
     [SerializeField, Range(0f, 1f)] private float chanceDeEscada = 0.1f;
@@ -168,7 +172,11 @@ public class GameManager : MonoBehaviour
         indiceAtual = 0;
         roletaJaEmbaralhada = false;
 
-        if (tabuleiro != null) tabuleiro.ResetarPartida(jogadores);
+        if (tabuleiro != null)
+        {
+            tabuleiro.ResetarPartida(jogadores);
+            tabuleiro.SortearTrampolins(quantidadeDeTrampolins);
+        }
 
         roleta.Interagivel = false;
         painelRoleta.EsconderImediato();
@@ -354,6 +362,10 @@ public class GameManager : MonoBehaviour
         int selecionadas = tabuleiro.QuantidadeSelecionada;
         bool acertou = selecionadas == QuantidadeEsperada;
 
+        // Casa em que a peça deveria ter parado. Precisa ser calculada ANTES do movimento,
+        // porque QuantidadeEsperada depende da casa atual do jogador.
+        int casaCerta = casaDeOrigem + QuantidadeEsperada;
+
         // Aqui entrarão o feedback de acerto/erro (partículas, trampolim de erro, vibração).
         OnJogadaConfirmada?.Invoke(jogador, selecionadas, acertou);
 
@@ -365,13 +377,17 @@ public class GameManager : MonoBehaviour
         // Errou a quantidade: a mola surge sob a peça e a lança para trás (GDD 2.7.2).
         if (!acertou)
         {
-            yield return tabuleiro.ExecutarErro(jogador, casaDeOrigem);
+            yield return tabuleiro.ExecutarErro(jogador, casaDeOrigem, casaCerta);
         }
         // Acertou: 10% de chance de surgir uma escada (GDD 2.2.1), a não ser que já tenha chegado ao fim.
         else if (jogador.casaAtual < tabuleiro.CasaFinal && UnityEngine.Random.value < chanceDeEscada)
         {
             yield return tabuleiro.ExecutarEscada(jogador);
         }
+
+        // Onde quer que a peça tenha parado (movimento, escada ou lançamento do erro), se a casa tem
+        // trampolim ela é lançada para trás; se cair em outro trampolim, é lançada de novo.
+        yield return tabuleiro.ExecutarTrampolim(jogador);
 
         if (jogador.casaAtual >= tabuleiro.CasaFinal)
         {

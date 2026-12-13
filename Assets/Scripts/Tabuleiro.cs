@@ -48,6 +48,38 @@ public class Tabuleiro : MonoBehaviour
     [Tooltip("Desenha a mola logo abaixo da peça (ordem de desenho), para a peça ficar por cima dela.")]
     [SerializeField] private bool desenharMolaAbaixoDaPeca = true;
 
+    [Header("Indicador de casa (mostrado quando o jogador erra)")]
+    [Tooltip("Prefab com o script IndicadorCasaLibras (e o sprite como filho). Vazio = erro sem a contagem.")]
+    [SerializeField] private IndicadorCasaLibras prefabIndicador;
+    [Tooltip("Posição do indicador em relação ao ponto de pouso da casa em que a seleção está.")]
+    [SerializeField] private Vector3 deslocamentoDoIndicador = new Vector3(0f, 1.5f, 0f);
+    [Tooltip("Tempo que o indicador leva para deslizar de uma casa até a próxima.")]
+    [SerializeField] private float duracaoDeslizeIndicador = 0.15f;
+    [Tooltip("Cor do tile quando a seleção chega na casa certa.")]
+    [SerializeField] private Color corTileCasaCerta = new Color(0.30f, 0.85f, 0.35f);
+    [Tooltip("Tempo entre uma casa e a próxima na contagem (igual para todas, com ou sem sinal).")]
+    [SerializeField] private float intervaloEntreCasas = 0.6f;
+    [Tooltip("Espera depois de chegar na casa certa, antes da mola ser ativada.")]
+    [SerializeField] private float pausaAntesDaMola = 2f;
+    [Tooltip("Toca o som a cada casa mesmo quando ela não mostra sinal.")]
+    [SerializeField] private bool somEmCasasOcultas = true;
+    [Tooltip("Toca a cada casa da contagem.")]
+    [SerializeField] private AudioClip somPassoIndicador;
+    [SerializeField, Range(0f, 1f)] private float volumePassoIndicador = 0.8f;
+    [Tooltip("Toca quando chega na casa certa.")]
+    [SerializeField] private AudioClip somCasaCerta;
+    [SerializeField, Range(0f, 1f)] private float volumeCasaCerta = 1f;
+
+    [Header("Trampolins fixos")]
+    [Tooltip("Sinal em Libras de cada recuo: posição 0 = recua 1 casa, 1 = recua 2 ... 4 = recua 5. Precisa ter 5 sprites.")]
+    [SerializeField] private Sprite[] spritesRecuo = new Sprite[5];
+    [Tooltip("Pausa entre um lançamento e o próximo quando a peça cai em outro trampolim.")]
+    [SerializeField] private float pausaEntreTrampolins = 0.4f;
+    [Tooltip("Escreve no Console onde cada trampolim ficou, o recuo sorteado e o sprite usado (útil para conferir o sorteio).")]
+    [SerializeField] private bool logDosTrampolins = true;
+    [Tooltip("Primeira casa (número da casa, 1 = Casa 1) que pode receber trampolim. A casa final nunca recebe.")]
+    [SerializeField, Min(1)] private int primeiraCasaComTrampolim = 3;
+
     [Header("Câmera")]
     [Tooltip("Câmera que enxerga o tabuleiro. Vazio = Camera.main.")]
     [SerializeField] private Camera cameraDoTabuleiro;
@@ -69,7 +101,19 @@ public class Tabuleiro : MonoBehaviour
     /// <summary>Número da casa final (24 casas + final = 25).</summary>
     public int CasaFinal => casas.Count;
     public bool SelecaoAtiva { get; private set; }
+
+    /// <summary>Indicador de casa em cena durante a contagem do erro (null fora dela). A câmera segue este alvo.</summary>
+    public static Transform IndicadorAtivo { get; private set; }
+
+    /// <summary>Verdadeiro enquanto a peça está voando, lançada para trás pela mola. A câmera usa isso para trocar o offset.</summary>
+    public static bool PecaSendoLancada { get; private set; }
     public int QuantidadeSelecionada { get; private set; }
+
+    private const int RecuoMaximoTrampolim = 5;
+
+    /// <summary>Quantas casas recua quem parar nesta casa (0 = sem trampolim). Número da casa: 1 = Casa 1.</summary>
+    public int RecuoDaCasa(int casa) =>
+        casa >= 1 && casa <= casas.Count && casas[casa - 1] != null ? casas[casa - 1].RecuoTrampolim : 0;
 
     /// <summary>Casa em que a peça está quando a seleção começou (0 = ponto de partida).</summary>
     public int CasaBase { get; private set; }
@@ -276,7 +320,7 @@ public class Tabuleiro : MonoBehaviour
     /// recuar 1 ou 2 casas (50% cada) a partir da casa em que estava ANTES da jogada
     /// (nunca abaixo do ponto de partida). Use com "yield return", depois de ExecutarMovimento.
     /// </summary>
-    public IEnumerator ExecutarErro(Jogador jogador, int casaDeOrigem)
+    public IEnumerator ExecutarErro(Jogador jogador, int casaDeOrigem, int casaCerta = -1)
     {
         PecaJogador peca = jogador.peca;
         if (peca == null) yield break;
@@ -284,6 +328,52 @@ public class Tabuleiro : MonoBehaviour
         int recuo = UnityEngine.Random.Range(1, 3); // 1 ou 2, com 50% de chance cada
         int casaDoErro = jogador.casaAtual;
         int casaDestino = Mathf.Max(0, casaDeOrigem - recuo);
+
+        if (logDosTrampolins)
+            Debug.Log("[Tabuleiro] ERRO de quantidade: a mola do erro leva a peça da casa " + casaDeOrigem + " para a casa " + casaDestino + " (não é trampolim).");
+
+        // Antes da mola: o indicador mostra a casa onde a peça está e conta até a casa certa.
+        if (casaCerta >= 0)
+            yield return RotinaIndicadorDeCasa(jogador, casaDeOrigem, casaDoErro, casaCerta);
+
+        yield return RotinaMolaELancamento(jogador, casaDoErro, casaDestino);
+        jogador.casaAtual = casaDestino;
+    }
+
+    /// <summary>
+    /// Trampolim fixo: se a peça parou numa casa com trampolim, a mola surge e a lança para trás
+    /// o número de casas indicado pelo sinal. Se ela cair em OUTRA casa com trampolim, é lançada de novo,
+    /// e assim por diante, até parar numa casa sem trampolim (sempre termina: o recuo só vai para trás).
+    /// Sem trampolim na casa, termina na hora. Use com "yield return", depois do movimento/erro/escada.
+    /// </summary>
+    public IEnumerator ExecutarTrampolim(Jogador jogador)
+    {
+        if (jogador.peca == null) yield break;
+
+        while (true)
+        {
+            int casa = jogador.casaAtual;
+            int recuo = RecuoDaCasa(casa);
+            if (recuo <= 0) yield break;
+
+            int casaDestino = Mathf.Max(0, casa - recuo);
+
+            if (logDosTrampolins)
+                Debug.Log("[Tabuleiro] Peça parou no trampolim da Casa " + casa + ": recua " + recuo + " (vai para a casa " + casaDestino + ").");
+
+            yield return RotinaMolaELancamento(jogador, casa, casaDestino);
+            jogador.casaAtual = casaDestino;
+
+            // Pequena pausa antes de verificar se caiu em outro trampolim.
+            if (pausaEntreTrampolins > 0f && RecuoDaCasa(casaDestino) > 0)
+                yield return new WaitForSeconds(pausaEntreTrampolins);
+        }
+    }
+
+    /// <summary>Mola sob a peça e lançamento em cambalhota até a casa de destino (usado pelo erro e pelo trampolim).</summary>
+    private IEnumerator RotinaMolaELancamento(Jogador jogador, int casaDeSaida, int casaDestino)
+    {
+        PecaJogador peca = jogador.peca;
 
         // A mola surge sob a peça.
         MolaErro mola = null;
@@ -301,14 +391,15 @@ public class Tabuleiro : MonoBehaviour
         Action lancar = () =>
         {
             voando = true;
+            PecaSendoLancada = true;
             MolaAcionada?.Invoke(jogador, casaDestino);
 
             // Quem estava na casa do erro volta ao centro; quem está na casa de destino abre espaço.
-            ReposicionarOcupantes(casaDoErro, jogador, null);
+            ReposicionarOcupantes(casaDeSaida, jogador, null);
             ReposicionarOcupantes(casaDestino, null, jogador);
 
             Vector3 destinoPes = PosicaoDeRepouso(jogador, casaDestino, null, jogador);
-            StartCoroutine(RotinaCambalhota(peca, destinoPes, () => voando = false));
+            StartCoroutine(RotinaCambalhota(peca, destinoPes, () => { voando = false; PecaSendoLancada = false; }));
         };
 
         if (mola != null)
@@ -322,9 +413,113 @@ public class Tabuleiro : MonoBehaviour
         }
 
         while (voando) yield return null;
-
-        jogador.casaAtual = casaDestino;
+        PecaSendoLancada = false;
     }
+    /// <summary>
+    /// Contagem do erro: uma "seleção" (um tile aceso) começa na casa onde a peça parou e anda,
+    /// uma casa por vez, até a casa certa (descendo se o jogador passou do número, subindo se
+    /// ficou aquém). O indicador com o sinal em Libras fica em cima do tile selecionado e desliza
+    /// junto com ele. O número mostrado é RELATIVO à casa de origem da jogada (peça na 20, número
+    /// certo 4 = mostra 1, 2, 3, 4). Números sem sprite (ex.: acima de 9) mostram só o tile.
+    /// Na casa certa o tile e o sprite ficam verdes, toca um som e, depois de "pausaAntesDaMola",
+    /// a rotina termina (e a mola entra em seguida).
+    /// </summary>
+    private IEnumerator RotinaIndicadorDeCasa(Jogador jogador, int casaDeOrigem, int casaInicial, int casaCerta)
+    {
+        PecaJogador peca = jogador.peca;
+
+        IndicadorCasaLibras indicador = null;
+        if (prefabIndicador != null)
+        {
+            indicador = Instantiate(prefabIndicador, PosicaoDoIndicador(peca, casaInicial), Quaternion.identity);
+            indicador.DesenharAcimaDe(peca);
+        }
+        else
+        {
+            Debug.LogWarning("[Tabuleiro] Nenhum prefab de indicador de casa definido: a contagem mostrará só os tiles.", this);
+        }
+        IndicadorAtivo = indicador != null ? indicador.transform : null;
+
+        int direcao = casaCerta >= casaInicial ? 1 : -1;
+        int casa = casaInicial;
+        int anterior = -1;
+
+        while (true)
+        {
+            bool certa = casa == casaCerta;
+
+            // A seleção sai da casa anterior e acende a atual.
+            if (anterior >= 1) casas[anterior - 1].DefinirSelecionado(false);
+            if (casa >= 1 && casa <= casas.Count)
+            {
+                TileTabuleiro tile = casas[casa - 1];
+                tile.DefinirCorDestaque(certa ? corTileCasaCerta : jogador.UnityColor);
+                tile.DefinirSelecionado(true, 0f);
+            }
+
+            bool visivel = indicador != null && indicador.MostrarCasa(casa - casaDeOrigem, certa);
+            if (visivel || somEmCasasOcultas)
+                TocarSomIndicador(certa ? somCasaCerta : somPassoIndicador, certa ? volumeCasaCerta : volumePassoIndicador);
+
+            // O indicador acompanha a seleção.
+            if (indicador != null)
+                yield return DeslizarIndicador(indicador.transform, PosicaoDoIndicador(peca, casa), duracaoDeslizeIndicador);
+
+            if (certa) break;
+
+            yield return new WaitForSeconds(intervaloEntreCasas);
+
+            anterior = casa;
+            casa += direcao;
+        }
+
+        // Deixa o jogador ver a casa certa antes de a mola ser ativada.
+        if (pausaAntesDaMola > 0f) yield return new WaitForSeconds(pausaAntesDaMola);
+
+        // Limpa: apaga o tile e devolve a cor do jogador.
+        if (casaCerta >= 1 && casaCerta <= casas.Count)
+        {
+            casas[casaCerta - 1].DefinirSelecionado(false);
+            casas[casaCerta - 1].DefinirCorDestaque(jogador.UnityColor);
+        }
+        IndicadorAtivo = null;
+        if (indicador != null) Destroy(indicador.gameObject);
+    }
+
+    /// <summary>Posição do indicador para uma casa (a casa 0 é o ponto de partida da peça).</summary>
+    private Vector3 PosicaoDoIndicador(PecaJogador peca, int casa)
+    {
+        Vector3 baseDaCasa = casa >= 1 && casa <= casas.Count
+            ? casas[casa - 1].PosicaoDePouso
+            : peca.PosicaoInicialDosPes;
+        return baseDaCasa + deslocamentoDoIndicador;
+    }
+
+    private static IEnumerator DeslizarIndicador(Transform alvo, Vector3 destino, float duracao)
+    {
+        if (duracao <= 0f)
+        {
+            alvo.position = destino;
+            yield break;
+        }
+
+        Vector3 inicio = alvo.position;
+        for (float t = 0f; t < duracao; t += Time.deltaTime)
+        {
+            alvo.position = Vector3.Lerp(inicio, destino, Mathf.SmoothStep(0f, 1f, t / duracao));
+            yield return null;
+        }
+        alvo.position = destino;
+    }
+
+    private void TocarSomIndicador(AudioClip clip, float volume)
+    {
+        if (clip == null) return;
+
+        fonteSons.pitch = 1f;
+        fonteSons.PlayOneShot(clip, volume);
+    }
+
     /// <summary>
     /// Evento da escada (GDD 2.2.1): surge uma escada na casa onde a peça parou, construída com
     /// brilhinho, e a peça sobe pulando por ela, avançando de 1 a 3 casas (sorteio uniforme).
@@ -480,6 +675,59 @@ public class Tabuleiro : MonoBehaviour
         foreach (var jogador in jogadores)
         {
             if (jogador.peca != null) jogador.peca.IrParaInicio();
+        }
+    }
+
+    /// <summary>
+    /// Distribui "quantidade" trampolins fixos pelo tabuleiro: sorteia as casas (sem repetir, nunca a
+    /// casa final) e, para cada uma, um recuo de 1 a 5 com a mesma chance. Os tiles escolhidos ficam com
+    /// o sprite filho visível; os demais têm o sprite desativado. Chamado pelo GameManager no início da partida.
+    /// </summary>
+    public void SortearTrampolins(int quantidade)
+    {
+        foreach (var tile in casas)
+        {
+            if (tile != null) tile.RemoverTrampolim();
+        }
+
+        if (spritesRecuo == null || spritesRecuo.Length < RecuoMaximoTrampolim)
+            Debug.LogWarning("[Tabuleiro] Preencha os " + RecuoMaximoTrampolim + " sprites de recuo (1 a 5) em 'Sprites Recuo'.", this);
+
+        if (spritesRecuo != null)
+        {
+            for (int a = 0; a < spritesRecuo.Length; a++)
+                for (int b = a + 1; b < spritesRecuo.Length; b++)
+                    if (spritesRecuo[a] != null && spritesRecuo[a] == spritesRecuo[b])
+                        Debug.LogWarning("[Tabuleiro] 'Sprites Recuo' tem o mesmo sprite nas posições " + a + " e " + b + ".", this);
+        }
+
+        // Casas elegíveis (índices na lista): da primeira permitida até a anterior à casa final.
+        var elegiveis = new List<int>();
+        for (int i = Mathf.Max(0, primeiraCasaComTrampolim - 1); i < casas.Count - 1; i++)
+        {
+            if (casas[i] != null && casas[i].PodeMostrarTrampolim()) elegiveis.Add(i);
+        }
+
+        // Embaralha (Fisher-Yates) e pega as primeiras.
+        for (int i = elegiveis.Count - 1; i > 0; i--)
+        {
+            int j = UnityEngine.Random.Range(0, i + 1);
+            (elegiveis[i], elegiveis[j]) = (elegiveis[j], elegiveis[i]);
+        }
+
+        if (quantidade > elegiveis.Count)
+            Debug.LogWarning("[Tabuleiro] Pediu " + quantidade + " trampolins, mas só há " + elegiveis.Count + " casas elegíveis.", this);
+
+        int total = Mathf.Clamp(quantidade, 0, elegiveis.Count);
+        for (int k = 0; k < total; k++)
+        {
+            int recuo = UnityEngine.Random.Range(1, RecuoMaximoTrampolim + 1); // 1 a 5, mesma chance
+            Sprite sinal = spritesRecuo != null && recuo - 1 < spritesRecuo.Length ? spritesRecuo[recuo - 1] : null;
+            casas[elegiveis[k]].DefinirTrampolim(recuo, sinal);
+
+            if (logDosTrampolins)
+                Debug.Log("[Tabuleiro] Trampolim na Casa " + (elegiveis[k] + 1) + " ('" + casas[elegiveis[k]].name + "'): recua " +
+                          recuo + " | sprite: " + (sinal != null ? sinal.name : "NENHUM (slot vazio)"), casas[elegiveis[k]]);
         }
     }
 

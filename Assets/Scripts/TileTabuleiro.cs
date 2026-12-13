@@ -13,6 +13,11 @@ public class TileTabuleiro : MonoBehaviour
     [Tooltip("Onde a peça pisa neste tile. Vazio = centro do tile.")]
     [SerializeField] private Transform pontoDePouso;
 
+    [Header("Trampolim")]
+    [Tooltip("Sprite (filho do tile) que mostra o sinal em Libras do trampolim. Vazio = usa o primeiro SpriteRenderer filho. " +
+             "O Tabuleiro troca o sprite e liga/desliga este objeto; não precisa preencher à mão.")]
+    [SerializeField] private SpriteRenderer spriteTrampolim;
+
     [Header("Highlight de seleção")]
     [Tooltip("Renderers que serão coloridos. Vazio = todos os renderers do tile e dos filhos.")]
     [SerializeField] private Renderer[] renderersTile;
@@ -32,6 +37,10 @@ public class TileTabuleiro : MonoBehaviour
     /// <summary>Posição do tile na lista do tabuleiro (0 = Casa 1).</summary>
     public int Indice { get; private set; }
 
+    /// <summary>Quantas casas o jogador recua ao parar neste tile (0 = sem trampolim).</summary>
+    public int RecuoTrampolim { get; private set; }
+    public bool TemTrampolim => RecuoTrampolim > 0;
+
     public Vector3 PosicaoDePouso => pontoDePouso != null ? pontoDePouso.position : transform.position;
 
     private MaterialPropertyBlock bloco;
@@ -48,6 +57,7 @@ public class TileTabuleiro : MonoBehaviour
     {
         bloco = new MaterialPropertyBlock();
         escalaBase = transform.localScale;
+        ResolverSpriteTrampolim();
 
         // Renderers do brilho (ficam separados dos do tile).
         if (objetoBrilho != null)
@@ -64,6 +74,7 @@ public class TileTabuleiro : MonoBehaviour
             foreach (var r in todos)
             {
                 if (objetoBrilho != null && r.transform.IsChildOf(objetoBrilho.transform)) continue;
+                if (spriteTrampolim != null && r == spriteTrampolim) continue; // o sinal não é tingido pelo highlight
                 lista.Add(r);
             }
             renderersTile = lista.ToArray();
@@ -106,6 +117,55 @@ public class TileTabuleiro : MonoBehaviour
     {
         alvoSelecionado = selecionado;
         atrasoRestante = selecionado ? Mathf.Max(0f, atraso) : 0f;
+    }
+
+    /// <summary>
+    /// Define (ou remove, com recuo 0) o trampolim deste tile. Com trampolim, o sprite filho recebe
+    /// o sinal em Libras e é ativado; sem trampolim, o GameObject do sprite é desativado.
+    /// </summary>
+    public void DefinirTrampolim(int recuo, Sprite sinal)
+    {
+        ResolverSpriteTrampolim();
+
+        // Sem sprite para mostrar, o trampolim não é registrado: nunca existe trampolim invisível.
+        if (spriteTrampolim == null)
+        {
+            RecuoTrampolim = 0;
+            if (recuo > 0)
+                Debug.LogWarning("[TileTabuleiro] '" + name + "' não tem um SpriteRenderer filho para mostrar o trampolim.", this);
+            return;
+        }
+
+        RecuoTrampolim = Mathf.Max(0, recuo);
+
+        if (RecuoTrampolim > 0)
+        {
+            spriteTrampolim.sprite = sinal;
+            spriteTrampolim.enabled = true; // garante que o componente também esteja ligado
+        }
+        spriteTrampolim.gameObject.SetActive(RecuoTrampolim > 0);
+    }
+
+    /// <summary>Verdadeiro se este tile tem um sprite filho onde o trampolim pode aparecer.</summary>
+    public bool PodeMostrarTrampolim()
+    {
+        ResolverSpriteTrampolim();
+        return spriteTrampolim != null;
+    }
+
+    public void RemoverTrampolim() => DefinirTrampolim(0, null);
+
+    private void ResolverSpriteTrampolim()
+    {
+        if (spriteTrampolim != null) return;
+
+        foreach (var sr in GetComponentsInChildren<SpriteRenderer>(true))
+        {
+            if (sr.gameObject == gameObject) continue; // o próprio tile
+            if (objetoBrilho != null && sr.transform.IsChildOf(objetoBrilho.transform)) continue;
+            spriteTrampolim = sr;
+            return;
+        }
     }
 
     // ---------- Visual ----------
