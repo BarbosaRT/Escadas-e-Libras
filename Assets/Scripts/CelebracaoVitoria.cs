@@ -1,5 +1,6 @@
 using System.Collections;
 using UnityEngine;
+using UnityEngine.Audio;
 using TMPro;
 
 /// <summary>
@@ -23,6 +24,8 @@ public class CelebracaoVitoria : MonoBehaviour
     [Tooltip("Opcional: seu sistema de partículas de confete (prefab). Vazio = cria um confete simples por código.")]
     [SerializeField] private ParticleSystem prefabConfete;
     [SerializeField] private int ordemDoConfete = 500;
+    [SerializeField] private AudioClip somConfete;
+    [SerializeField] private AudioMixerGroup mixerSFX;
 
     [Header("Peça")]
     [SerializeField] private float alturaDoPulo = 1.6f;
@@ -45,6 +48,11 @@ public class CelebracaoVitoria : MonoBehaviour
     private void Start()
     {
         if (cam == null) cam = Camera.main;
+        if (cam != null)
+        {
+            posicaoOriginalCamera = cam.transform.position;
+            tamanhoOriginalCamera = cam.orthographicSize;
+        }
         if (textoVencedor != null)
         {
             escalaTitulo = textoVencedor.transform.localScale;
@@ -91,14 +99,23 @@ public class CelebracaoVitoria : MonoBehaviour
         comemorando = true;
         pecaVencedora = vencedor.peca;
 
-        posicaoOriginalCamera = cam.transform.position;
-        tamanhoOriginalCamera = cam.orthographicSize;
         if (cameraFollow != null) cameraFollow.enabled = false;
 
-        if (confete != null) confete.Play();
+        if (confete != null)
+        {
+            confete.Play();
+            if (somConfete != null)
+            {
+                var fonte = gameObject.AddComponent<AudioSource>();
+                fonte.outputAudioMixerGroup = mixerSFX;
+                fonte.PlayOneShot(somConfete);
+                Destroy(fonte, somConfete.length);
+            }
+        }
         pecaVencedora.ComecarComemoracao(alturaDoPulo);
 
         if (textoVencedor != null) textoVencedor.text = vencedor.nome + " venceu!";
+        MostrarPainel(0f);
         if (painelVitoria != null) painelVitoria.SetActive(true);
         rotinaZoom = StartCoroutine(RotinaZoom());
     }

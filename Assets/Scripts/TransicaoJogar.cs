@@ -82,7 +82,7 @@ public class TransicaoJogar : MonoBehaviour
 
     private void Iniciar()
     {
-        if (executando) return;
+        if (executando || TransicaoCircular.EmCurso) return;
         executando = true;
         botaoJogar.interactable = false;
 

@@ -4,34 +4,111 @@ using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 using UnityEngine.EventSystems;
 
-/// <summary>Mantém a peça em primeiro plano desde a decolagem até o encaixe na seleção.</summary>
+/// <summary>Coordena a íris nas trocas de tela e o salto da peça para a seleção.</summary>
 public class TransicaoCircular : MonoBehaviour
 {
     private Material iris;
     private Canvas canvas;
 
-    public void Iniciar(Animator animador, Material material, Color cor, TransicaoJogar menu,
-        float preparacao, float giro, Vector2 pouso, float cobrir, float revelar)
+    private static TransicaoCircular ativa;
+    public static bool EmCurso => ativa != null;
+
+    public static bool Carregar(string cena)
     {
+        if (EmCurso) return false;
+        if (!Application.CanStreamedLevelBeLoaded(cena))
+        {
+            Debug.LogError($"Cena indisponível: {cena}");
+            return false;
+        }
+        return Criar(null, cena);
+    }
+
+    public static bool Executar(System.Action aoCobrir)
+    {
+        if (EmCurso || aoCobrir == null) return false;
+        return Criar(aoCobrir, null);
+    }
+
+    private static bool Criar(System.Action aoCobrir, string cena)
+    {
+        var objeto = new GameObject("TransicaoCircular", typeof(RectTransform));
+        var transicao = objeto.AddComponent<TransicaoCircular>();
+        transicao.Preparar(null, new Color32(46, 125, 50, 255), 1f);
+        transicao.StartCoroutine(transicao.Trocar(aoCobrir, cena));
+        return true;
+    }
+
+    private IEnumerator Trocar(System.Action aoCobrir, string cena)
+    {
+        try
+        {
+            yield return Expandir(true, 0.32f);
+            yield return null;
+            if (cena != null)
+                yield return SceneManager.LoadSceneAsync(cena);
+            else
+                aoCobrir();
+
+            // Aguarde o layout da nova tela ainda com a íris fechada.
+            yield return null;
+            yield return Expandir(false, 0.42f);
+        }
+        finally
+        {
+            Destroy(gameObject);
+        }
+    }
+
+    private IEnumerator Expandir(bool cobrir, float duracao)
+    {
+        if (iris != null) iris.SetFloat("_Fill", cobrir ? 1f : 0f);
+        for (float t = 0f; ; t += Mathf.Min(Time.unscaledDeltaTime, 0.05f))
+        {
+            float p = Mathf.SmoothStep(0f, 1f, t / duracao);
+            if (iris != null)
+                iris.SetFloat("_Radius", ConfigurarIris(Vector2.zero) * p);
+            else
+                fundo.canvasRenderer.SetAlpha(cobrir ? p : 1f - p);
+            if (t >= duracao) yield break;
+            yield return null;
+        }
+    }
+
+    private Image fundo;
+
+    private void Preparar(Material material, Color cor, float escala)
+    {
+        ativa = this;
         DontDestroyOnLoad(gameObject);
-        var peca = animador != null ? animador.GetComponent<Image>() : null;
         canvas = gameObject.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = short.MaxValue;
-        if (peca != null) canvas.scaleFactor = peca.canvas.rootCanvas.scaleFactor;
+        canvas.scaleFactor = escala;
         gameObject.AddComponent<GraphicRaycaster>();
 
-        // A imagem transparente já bloqueia um segundo toque durante a preparação.
-        var fundo = NovaImagem("Íris");
+        fundo = NovaImagem("Íris");
         fundo.rectTransform.anchorMin = Vector2.zero;
         fundo.rectTransform.anchorMax = Vector2.one;
         fundo.rectTransform.sizeDelta = Vector2.zero;
         fundo.color = cor;
-        iris = new Material(material);
+        if (material != null) iris = new Material(material);
+        else
+        {
+            var shader = Shader.Find("UI/IrisTransition");
+            if (shader == null) return;
+            iris = new Material(shader);
+        }
         fundo.material = iris;
         iris.SetFloat("_Radius", 0f);
         iris.SetFloat("_Fill", 1f);
+    }
 
+    public void Iniciar(Animator animador, Material material, Color cor, TransicaoJogar menu,
+        float preparacao, float giro, Vector2 pouso, float cobrir, float revelar)
+    {
+        var peca = animador != null ? animador.GetComponent<Image>() : null;
+        Preparar(material, cor, peca != null ? peca.canvas.rootCanvas.scaleFactor : 1f);
         StartCoroutine(Animar(animador, peca, menu, preparacao, giro, pouso, cobrir, revelar));
     }
 
@@ -189,6 +266,7 @@ public class TransicaoCircular : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (ativa == this) ativa = null;
         if (iris != null) Destroy(iris);
     }
 }

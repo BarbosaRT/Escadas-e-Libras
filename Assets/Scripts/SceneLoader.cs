@@ -1,10 +1,17 @@
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 public class SceneLoader : MonoBehaviour
 {
     public void LoadScene(string sceneName)
     {
-        SceneManager.LoadScene(sceneName);
+        var partida = GameManager.Instance;
+        if (partida != null && partida.gameObject.scene.name == sceneName
+            && partida.Estado == EstadoPartida.FimDeJogo)
+        {
+            TransicaoCircular.Executar(partida.ReiniciarPartida);
+            return;
+        }
+
+        TransicaoCircular.Carregar(sceneName);
     }
 }

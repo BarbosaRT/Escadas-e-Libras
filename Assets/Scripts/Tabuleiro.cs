@@ -217,6 +217,11 @@ public class Tabuleiro : MonoBehaviour
         // Casa já selecionada: desativa ela e tudo que vem depois. Senão: seleciona até ela.
         // bool jaSelecionada = distancia <= QuantidadeSelecionada;
         // DefinirQuantidade(jaSelecionada ? distancia - 1 : distancia);
+        if (GameManager.Instance != null && GameManager.Instance.TutorialAtivo)
+        {
+            if (distancia > 5) return;
+            if (distancia <= QuantidadeSelecionada) distancia--;
+        }
         DefinirQuantidade(distancia);
     }
 
@@ -789,6 +794,12 @@ public class Tabuleiro : MonoBehaviour
 
         return null;
     }
+
+    internal Vector2 CentroTutorial(int casa) =>
+        ObterCamera().WorldToScreenPoint(casas[casa - 1].transform.position);
+
+    internal void TrampolimTutorial(int casa, int recuo) =>
+        casas[casa - 1].DefinirTrampolim(recuo, spritesRecuo[recuo - 1]);
 
     private Camera ObterCamera() => cameraDoTabuleiro != null ? cameraDoTabuleiro : Camera.main;
 

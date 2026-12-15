@@ -245,6 +245,7 @@ public class RoletaLibras : MonoBehaviour,
     /// <summary>Sorteia uma nova ordem para os números 0-9 e reinicia a roleta.</summary>
     public void StartRound()
     {
+        arrastando = false;
         // Fisher-Yates
         for (int i = 0; i < Quantidade; i++) ordem[i] = i;
         for (int i = Quantidade - 1; i > 0; i--)
@@ -400,9 +401,19 @@ public class RoletaLibras : MonoBehaviour,
         }
     }
 
+    internal int NumeroTutorial = -1;
+
+    internal Vector3 GuiaTutorial(float angulo) => ((RectTransform)transform).TransformPoint(
+        deslocamentoCentro + raio * new Vector2(Mathf.Cos(angulo), Mathf.Sin(angulo)));
+
     private void IrParaMaisProximo()
     {
         if (giroAtivo && !somFimTocado) TocarFim();
+        if (NumeroTutorial >= 0)
+        {
+            IrParaNumero(NumeroTutorial);
+            return;
+        }
         alvo = Mathf.Round(scrollPos + velocidade * 0.1f);
         temAlvo = true;
         velocidade = 0f;
@@ -506,8 +517,8 @@ public class RoletaLibras : MonoBehaviour,
         return true;
     }
 
-    private Sprite SpriteDoNumero(int numero) =>
-        (spritesNumeros != null && numero < spritesNumeros.Length) ? spritesNumeros[numero] : null;
+    internal Sprite SpriteDoNumero(int numero) =>
+        (spritesNumeros != null && numero >= 0 && numero < spritesNumeros.Length) ? spritesNumeros[numero] : null;
 
     private static int Indice(int v) => ((v % Quantidade) + Quantidade) % Quantidade;
 

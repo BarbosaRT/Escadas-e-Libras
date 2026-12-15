@@ -1,7 +1,6 @@
 using System;
 using TMPro;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
@@ -208,14 +207,15 @@ public class SelecaoPersonagens : MonoBehaviour
             return new ConfigJogador(nome, opcoes[corEscolhida[i]].cor, visuais[i]);
         }
 
+        if (TransicaoCircular.EmCurso) return;
         ConfiguracaoPartida.Definir(Montar(0), Montar(1));
 
-        SceneManager.LoadScene(cenaDoJogo);
+        TransicaoCircular.Carregar(cenaDoJogo);
     }
 
     private void Voltar()
     {
         if (etapa == 1) MostrarEtapa(0);
-        else SceneManager.LoadScene(cenaDoMenu);
+        else TransicaoCircular.Carregar(cenaDoMenu);
     }
 }

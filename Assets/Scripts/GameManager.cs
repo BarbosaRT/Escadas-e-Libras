@@ -31,7 +31,7 @@ public enum EstadoPartida
 ///   - FinalizarJogada(): passa a vez (já é chamado ao fim do movimento).
 ///   - DeclararVencedor(jogador): já é chamado quando a peça chega à casa final.
 /// </summary>
-public class GameManager : MonoBehaviour
+public partial class GameManager : MonoBehaviour
 {
     public static GameManager Instance { get; private set; }
 
@@ -130,6 +130,7 @@ public class GameManager : MonoBehaviour
 
     private void OnDisable()
     {
+        SalvarMusica();
         if (roleta != null) roleta.aoParar.RemoveListener(OnRoletaParou);
         if (botaoConfirmar != null) botaoConfirmar.onClick.RemoveListener(ConfirmarJogada);
         if (tabuleiro != null) tabuleiro.QuantidadeSelecionadaMudou -= AoQuantidadeSelecionadaMudar;
@@ -151,36 +152,136 @@ public class GameManager : MonoBehaviour
     private AudioSource fonteVitoria;
     private float volumeMusica;
     private float progressoFade;
+    private float progressoEntradaFaixa;
+    private float volumePartidaNaVitoria;
+    private float volumeInicialVitoria;
+    private float volumeVitoriaNaRevanche;
     private bool emVitoria;
+    private const string ChaveFaixa = "Partida.Faixa";
+    private const string ChavePosicao = "Partida.Amostra";
+    private bool semFoco, suspenso;
+    private int amostraAtual;
+    private AudioClip faixaAtual;
+
+    private void SalvarMusica()
+    {
+        // A fonte pode já ter sido destruída ao descarregar a cena.
+        if (emVitoria || faixaAtual == null) return;
+        PlayerPrefs.SetString(ChaveFaixa, faixaAtual.name);
+        PlayerPrefs.SetInt(ChavePosicao, amostraAtual);
+        PlayerPrefs.Save();
+    }
+
+    private void OnApplicationFocus(bool foco)
+    {
+        semFoco = !foco;
+        AtualizarPausaMusica();
+    }
+
+    private void OnApplicationPause(bool pausa)
+    {
+        suspenso = pausa;
+        AtualizarPausaMusica();
+    }
+
+    private void AtualizarPausaMusica()
+    {
+        if (fonteVitoria == null) return;
+        if (semFoco || suspenso)
+        {
+            if (!emVitoria && musicaPartida.isPlaying)
+                amostraAtual = musicaPartida.timeSamples;
+            musicaPartida.Pause();
+            fonteVitoria.Pause();
+            SalvarMusica();
+            return;
+        }
+        musicaPartida.UnPause();
+        fonteVitoria.UnPause();
+        if (!emVitoria && !musicaPartida.isPlaying && faixaAtual != null)
+            TocarFaixa(faixaAtual, amostraAtual);
+    }
+
+    private void TocarFaixa(AudioClip faixa, int amostra = 0)
+    {
+        faixaAtual = faixa;
+        amostraAtual = amostra >= 0 && amostra < faixa.samples ? amostra : 0;
+        musicaPartida.Stop();
+        musicaPartida.clip = faixa;
+        musicaPartida.timeSamples = amostraAtual;
+        progressoEntradaFaixa = 0f;
+        musicaPartida.volume = 0f;
+        musicaPartida.Play();
+        if (semFoco || suspenso) musicaPartida.Pause();
+    }
+
+    private void IniciarMusica()
+    {
+        string nome = PlayerPrefs.GetString(ChaveFaixa);
+        AudioClip salva = nome == temaPartida.name ? temaPartida :
+            segundaMusica != null && nome == segundaMusica.name ? segundaMusica : null;
+        if (salva != null) TocarFaixa(salva, PlayerPrefs.GetInt(ChavePosicao));
+        else TocarFaixa(segundaMusica != null && UnityEngine.Random.Range(0, 2) == 1 ? segundaMusica : temaPartida);
+    }
 
     private void AnteciparVitoria()
     {
         if (emVitoria) return;
         emVitoria = true;
+        PlayerPrefs.DeleteKey(ChaveFaixa);
+        PlayerPrefs.DeleteKey(ChavePosicao);
+        PlayerPrefs.Save();
         progressoFade = 0f;
-        fonteVitoria.volume = 0f;
-        fonteVitoria.Play();
+        volumePartidaNaVitoria = musicaPartida.volume;
+        volumeInicialVitoria = fonteVitoria.isPlaying ? fonteVitoria.volume : 0f;
+        fonteVitoria.volume = volumeInicialVitoria;
+        if (!fonteVitoria.isPlaying) fonteVitoria.Play();
+        if (semFoco || suspenso) fonteVitoria.Pause();
+    }
+
+    private void RetomarMusicaDePartida()
+    {
+        emVitoria = false;
+        volumeVitoriaNaRevanche = fonteVitoria.volume;
+        fonteEfeito.Stop();
+        IniciarMusica();
     }
 
     // A troca de estado em DeclararVencedor interrompe as corrotinas de jogada.
     // O fade continua até o fim, mesmo quando falta só uma casa.
     private void Update()
     {
-        if (fonteVitoria == null || AudioListener.pause) return;
+        if (fonteVitoria == null || AudioListener.pause || semFoco || suspenso) return;
         if (emVitoria)
         {
             if (progressoFade >= 1f) return;
             progressoFade = Mathf.MoveTowards(progressoFade, 1f, Time.unscaledDeltaTime / duracaoFade);
             float angulo = progressoFade * Mathf.PI * 0.5f;
-            musicaPartida.volume = volumeMusica * Mathf.Max(0f, Mathf.Cos(angulo));
-            fonteVitoria.volume = volumeMusica * Mathf.Sin(angulo);
+            musicaPartida.volume = volumePartidaNaVitoria * Mathf.Max(0f, Mathf.Cos(angulo));
+            fonteVitoria.volume = Mathf.Lerp(volumeInicialVitoria, volumeMusica, Mathf.Sin(angulo));
             if (progressoFade >= 1f) musicaPartida.Stop();
         }
         else if (!musicaPartida.isPlaying && musicaPartida.isActiveAndEnabled)
         {
-            musicaPartida.clip = musicaPartida.clip == temaPartida && segundaMusica != null
-                ? segundaMusica : temaPartida;
-            musicaPartida.Play();
+            TocarFaixa(musicaPartida.clip == temaPartida && segundaMusica != null
+                ? segundaMusica : temaPartida);
+        }
+        else if (musicaPartida.isPlaying)
+        {
+            amostraAtual = musicaPartida.timeSamples;
+            float segundosRestantes = (faixaAtual.samples - amostraAtual) /
+                (faixaAtual.frequency * Mathf.Max(0.01f, musicaPartida.pitch));
+            progressoEntradaFaixa = Mathf.MoveTowards(progressoEntradaFaixa, 1f,
+                Time.unscaledDeltaTime / duracaoFade);
+            float angulo = progressoEntradaFaixa * Mathf.PI * 0.5f;
+            float saidaFaixa = Mathf.SmoothStep(0f, 1f, segundosRestantes / duracaoFade);
+            musicaPartida.volume = volumeMusica * Mathf.Sin(angulo) * saidaFaixa;
+
+            if (fonteVitoria.isPlaying)
+            {
+                fonteVitoria.volume = volumeVitoriaNaRevanche * Mathf.Max(0f, Mathf.Cos(angulo));
+                if (progressoEntradaFaixa >= 1f) fonteVitoria.Stop();
+            }
         }
     }
 
@@ -210,10 +311,12 @@ public class GameManager : MonoBehaviour
         fonteEfeito.playOnAwake = false;
         fonteEfeito.outputAudioMixerGroup = grupoEfeito;
         fonteEfeito.clip = efeitoVitoria;
+        IniciarMusica();
 
         CriarJogadores();
         if (jogadores.Count == 0) return;
 
+        PrepararTutorial();
         ReiniciarPartida();
     }
 
@@ -228,16 +331,7 @@ public class GameManager : MonoBehaviour
         StopAllCoroutines();
         rotinaEsconderRoleta = null;
 
-        if (emVitoria)
-        {
-            emVitoria = false;
-            fonteVitoria.Stop();
-            musicaPartida.volume = volumeMusica;
-            fonteEfeito.Stop();
-            musicaPartida.Stop();
-            musicaPartida.clip = temaPartida;
-            musicaPartida.Play();
-        }
+        if (emVitoria) RetomarMusicaDePartida();
 
         foreach (var jogador in jogadores) jogador.Resetar();
         indiceAtual = 0;
@@ -246,7 +340,7 @@ public class GameManager : MonoBehaviour
         if (tabuleiro != null)
         {
             tabuleiro.ResetarPartida(jogadores);
-            tabuleiro.SortearTrampolins(quantidadeDeTrampolins);
+            tabuleiro.SortearTrampolins(TutorialAtivo ? 0 : quantidadeDeTrampolins);
         }
 
         roleta.Interagivel = false;
@@ -401,6 +495,13 @@ public class GameManager : MonoBehaviour
         JogadorAtual.ultimoNumero = numero;
         Estado = EstadoPartida.AguardandoJogada;
 
+        if (TutorialAtivo)
+        {
+            OnNumeroSorteado?.Invoke(JogadorAtual, numero);
+            StartCoroutine(MostrarSinalTutorial());
+            return;
+        }
+
         // Libera a seleção de casas, com os tiles acendendo na cor do jogador.
         if (tabuleiro != null) tabuleiro.IniciarSelecao(JogadorAtual);
 
@@ -455,7 +556,7 @@ public class GameManager : MonoBehaviour
             yield return tabuleiro.ExecutarErro(jogador, casaDeOrigem, casaCerta);
         }
         // Acertou: 10% de chance de surgir uma escada (GDD 2.2.1), a não ser que já tenha chegado ao fim.
-        else if (jogador.casaAtual < tabuleiro.CasaFinal && UnityEngine.Random.value < chanceDeEscada)
+        else if (!TutorialAtivo && jogador.casaAtual < tabuleiro.CasaFinal && UnityEngine.Random.value < chanceDeEscada)
         {
             yield return tabuleiro.ExecutarEscada(jogador, AnteciparVitoria);
         }
@@ -463,6 +564,11 @@ public class GameManager : MonoBehaviour
         // Onde quer que a peça tenha parado (movimento, escada ou lançamento do erro), se a casa tem
         // trampolim ela é lançada para trás; se cair em outro trampolim, é lançada de novo.
         yield return tabuleiro.ExecutarTrampolim(jogador);
+        if (TutorialAtivo)
+        {
+            yield return EncerrarLicaoTutorial();
+            yield break;
+        }
 
         if (jogador.casaAtual >= tabuleiro.CasaFinal)
         {
@@ -477,6 +583,7 @@ public class GameManager : MonoBehaviour
     private bool PodeConfirmar()
     {
         if (tabuleiro == null) return true;
+        if (TutorialAtivo) return tabuleiro.SelecaoAtiva && tabuleiro.QuantidadeSelecionada == DestinoTutorial;
         return tabuleiro.QuantidadeSelecionada > 0 || QuantidadeEsperada == 0;
     }
 

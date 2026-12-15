@@ -1,7 +1,7 @@
 using UnityEngine;
 using UnityEngine.UI;
 
-public class MenuPaginado : MonoBehaviour
+public partial class MenuPaginado : MonoBehaviour
 {
     [Header("Botões de navegação")]
     [SerializeField] private Button botaoAnterior;   // MenuBtn (1)
@@ -38,11 +38,13 @@ public class MenuPaginado : MonoBehaviour
 
     private void Start()
     {
+        PrepararGlossario();
         IrParaPagina(paginaInicial);
     }
 
     private void OnDestroy()
     {
+        RemoverEventosDoGlossario();
         if (botaoAnterior != null) botaoAnterior.onClick.RemoveListener(Anterior);
         if (botaoProximo != null) botaoProximo.onClick.RemoveListener(Proximo);
     }
@@ -65,6 +67,7 @@ public class MenuPaginado : MonoBehaviour
 
     public void IrParaPagina(int index)
     {
+        FecharGlossario();
         if (paginas == null || paginas.Length == 0) return;
         paginaAtual = Mathf.Clamp(index, 0, paginas.Length - 1);
 

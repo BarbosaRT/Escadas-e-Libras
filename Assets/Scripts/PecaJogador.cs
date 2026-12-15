@@ -10,7 +10,7 @@ using UnityEditor;
 /// <summary>
 /// Peça (boneco) de um jogador no tabuleiro.
 /// - Pinta o corpo com a cor do jogador (funciona com SpriteRenderer 2D e com Renderers 3D).
-/// - Mostra um outline preto quando é a vez deste jogador (GDD 2.1).
+/// - Mostra um contorno preto durante o destaque de turno (GDD 2.1).
 /// - Caminha de casa em casa dando pulinhos e balançando de um lado para o outro.
 /// - Usa um PONTO DOS PÉS como pivot: é ele que pousa no centro de cada casa, e o balanço e a
 ///   esticada giram em torno dele (a peça "gira nos pés", não no centro do sprite).
@@ -29,7 +29,7 @@ public class PecaJogador : MonoBehaviour
     [SerializeField] private CatalogoPersonagens catalogo;
     [SerializeField] private Renderer[] renderersCorpo;
 
-    [Header("Outline de turno")]
+    [Header("Contorno da peça")]
     [SerializeField] private Material materialContorno;
     private SpriteRenderer[] contornos;
 
@@ -77,6 +77,8 @@ public class PecaJogador : MonoBehaviour
     [SerializeField] private bool inverterCambalhota = false;
     [Tooltip("Soma à ordem de desenho da peça durante o voo, para ela passar por cima de tudo.")]
     [SerializeField] private int bonusOrdemNoVoo = 100;
+    private SpriteRenderer sombraDoVoo;
+    private Texture2D texturaSombraDoVoo;
     [Header("Comemoração (vitória)")]
     [Tooltip("Duração de cada pulo. Maior = mais calmo.")]
     [SerializeField] private float duracaoPuloComemoracao = 0.7f;
@@ -176,16 +178,20 @@ public class PecaJogador : MonoBehaviour
         DefinirDestaque(false);
     }
 
-    /// <summary>Liga/desliga o outline de "esta é a peça que deve ser movimentada".</summary>
+    /// <summary>Mostra os contornos da peça que deve ser movimentada.</summary>
     public void DefinirDestaque(bool ativo)
     {
         if (contornos == null) return;
         for (int i = 0; i < contornos.Length; i++)
-            if (contornos[i] != null) contornos[i].enabled = ativo && renderersCorpo[i].enabled;
+        {
+            var borda = contornos[i];
+            if (borda == null) continue;
+
+            borda.enabled = ativo && renderersCorpo[i] is SpriteRenderer parte && parte.enabled && parte.sprite != null;
+        }
     }
 
-    // O desenho original fica acima de todas as silhuetas, inclusive onde
-    // acessórios e corpo se sobrepõem. A margem evita cortes nas malhas justas.
+    // Mantém todas as silhuetas atrás da arte do personagem.
     private void PrepararContornos()
     {
         if (materialContorno == null || renderersCorpo == null) return;
@@ -229,6 +235,13 @@ public class PecaJogador : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (sombraDoVoo != null)
+        {
+            Destroy(sombraDoVoo.sprite);
+            Destroy(sombraDoVoo.gameObject);
+            Destroy(texturaSombraDoVoo);
+        }
+
         if (contornos == null) return;
         foreach (var borda in contornos)
             if (borda != null && borda.sprite != null) Destroy(borda.sprite);
@@ -397,6 +410,7 @@ public class PecaJogador : MonoBehaviour
         Vector3 pesParaCentro = DeslocamentoDoCentro(rotacaoBase, escalaBase) - DeslocamentoDosPes(rotacaoBase, escalaBase);
 
         float alturaVoo = alturaCambalhota * FatorDistancia(inicio, destinoPes, 4f);
+        float larguraSombra = PrepararSombraDoVoo();
         float deslocamentoY = transform.position.y - inicio.y;
         AplicarOrdemNoVoo(true);
 
@@ -414,6 +428,7 @@ public class PecaJogador : MonoBehaviour
             float escala = Mathf.Lerp(1f, escalaMaximaNoVoo, arco); // cresce até o topo e diminui na descida
 
             AplicarPoseDeVoo(pes, pesParaCentro, angulo, escala);
+            AtualizarSombraDoVoo(chao, larguraSombra, arco * alturaVoo);
             yield return null;
         }
 
@@ -422,6 +437,65 @@ public class PecaJogador : MonoBehaviour
         AplicarOrdemNoVoo(false);
 
         yield return Assentar();
+    }
+
+    private void OnDisable()
+    {
+        if (sombraDoVoo != null) sombraDoVoo.enabled = false;
+    }
+
+    private float PrepararSombraDoVoo()
+    {
+        if (sombraDoVoo == null)
+        {
+            const int lado = 64;
+            texturaSombraDoVoo = new Texture2D(lado, lado, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp
+            };
+            var pixels = new Color32[lado * lado];
+            for (int y = 0; y < lado; y++)
+            {
+                for (int x = 0; x < lado; x++)
+                {
+                    float raio = new Vector2((x + 0.5f) * 2f / lado - 1f,
+                        (y + 0.5f) * 2f / lado - 1f).magnitude;
+                    byte alpha = (byte)Mathf.RoundToInt(255f * (1f - Mathf.SmoothStep(0f, 1f, raio)));
+                    pixels[y * lado + x] = new Color32(255, 255, 255, alpha);
+                }
+            }
+            texturaSombraDoVoo.SetPixels32(pixels);
+            texturaSombraDoVoo.Apply(false, true);
+
+            // A sombra fica no plano do tabuleiro enquanto a peça gira e muda de escala.
+            var objetoSombra = new GameObject("Sombra do voo");
+            sombraDoVoo = objetoSombra.AddComponent<SpriteRenderer>();
+            sombraDoVoo.enabled = false;
+            sombraDoVoo.sprite = Sprite.Create(texturaSombraDoVoo, new Rect(0f, 0f, lado, lado),
+                new Vector2(0.5f, 0.5f), lado, 0, SpriteMeshType.FullRect);
+        }
+
+        float largura = 0f;
+        var partes = renderersCorpo ?? GetComponentsInChildren<Renderer>();
+        foreach (var parte in partes)
+        {
+            if (parte == null || !parte.enabled || !parte.gameObject.activeInHierarchy) continue;
+            if (parte.bounds.size.x <= largura) continue;
+            largura = parte.bounds.size.x;
+            sombraDoVoo.sortingLayerID = parte.sortingLayerID;
+            sombraDoVoo.sortingOrder = parte.sortingOrder - 1;
+        }
+        return largura > 0f ? largura : 0.6f;
+    }
+
+    private void AtualizarSombraDoVoo(Vector3 posicaoChao, float largura, float altura)
+    {
+        float distancia = Mathf.Clamp01(altura / 2f);
+        float escala = largura * Mathf.Lerp(1.05f, 1.5f, distancia);
+        sombraDoVoo.transform.position = posicaoChao;
+        sombraDoVoo.transform.localScale = new Vector3(escala, escala * 0.42f, 1f);
+        sombraDoVoo.color = new Color(0.04f, 0.025f, 0.08f, Mathf.Lerp(0.56f, 0.22f, distancia));
+        sombraDoVoo.enabled = isActiveAndEnabled;
     }
 
     /// <summary>Pose do voo: o CENTRO do corpo segue o caminho; rotação e escala giram em torno dele.</summary>
@@ -444,6 +518,7 @@ public class PecaJogador : MonoBehaviour
     /// <summary>Durante o voo a peça passa por cima de tudo (ordem de desenho maior); depois volta ao normal.</summary>
     private void AplicarOrdemNoVoo(bool voando)
     {
+        if (!voando && sombraDoVoo != null) sombraDoVoo.enabled = false;
         if (voando == ordemElevada) return;
 
         if (spritesDaPeca == null)
