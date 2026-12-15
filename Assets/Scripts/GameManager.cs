@@ -166,7 +166,7 @@ public partial class GameManager : MonoBehaviour
     private void SalvarMusica()
     {
         // A fonte pode já ter sido destruída ao descarregar a cena.
-        if (emVitoria || faixaAtual == null) return;
+        if (encerrandoTutorial || emVitoria || faixaAtual == null) return;
         PlayerPrefs.SetString(ChaveFaixa, faixaAtual.name);
         PlayerPrefs.SetInt(ChavePosicao, amostraAtual);
         PlayerPrefs.Save();
@@ -198,7 +198,7 @@ public partial class GameManager : MonoBehaviour
         }
         musicaPartida.UnPause();
         fonteVitoria.UnPause();
-        if (!emVitoria && !musicaPartida.isPlaying && faixaAtual != null)
+        if (!encerrandoTutorial && !emVitoria && !musicaPartida.isPlaying && faixaAtual != null)
             TocarFaixa(faixaAtual, amostraAtual);
     }
 
@@ -251,7 +251,7 @@ public partial class GameManager : MonoBehaviour
     // O fade continua até o fim, mesmo quando falta só uma casa.
     private void Update()
     {
-        if (fonteVitoria == null || AudioListener.pause || semFoco || suspenso) return;
+        if (encerrandoTutorial || fonteVitoria == null || AudioListener.pause || semFoco || suspenso) return;
         if (emVitoria)
         {
             if (progressoFade >= 1f) return;

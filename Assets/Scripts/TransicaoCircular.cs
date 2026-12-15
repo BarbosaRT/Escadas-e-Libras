@@ -12,6 +12,7 @@ public class TransicaoCircular : MonoBehaviour
 
     private static TransicaoCircular ativa;
     public static bool EmCurso => ativa != null;
+    internal const float DuracaoFechamento = 0.32f;
 
     public static bool Carregar(string cena)
     {
@@ -43,7 +44,7 @@ public class TransicaoCircular : MonoBehaviour
     {
         try
         {
-            yield return Expandir(true, 0.32f);
+            yield return Expandir(true, DuracaoFechamento);
             yield return null;
             if (cena != null)
                 yield return SceneManager.LoadSceneAsync(cena);

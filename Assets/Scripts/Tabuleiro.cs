@@ -798,6 +798,8 @@ public class Tabuleiro : MonoBehaviour
     internal Vector2 CentroTutorial(int casa) =>
         ObterCamera().WorldToScreenPoint(casas[casa - 1].transform.position);
 
+    internal Vector3 PousoTutorial(int casa) => casas[casa - 1].PosicaoDePouso;
+
     internal void TrampolimTutorial(int casa, int recuo) =>
         casas[casa - 1].DefinirTrampolim(recuo, spritesRecuo[recuo - 1]);
 

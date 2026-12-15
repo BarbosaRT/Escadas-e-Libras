@@ -8,8 +8,7 @@ public partial class GameManager
     const string ChaveTutorial = "EscadasLibras.Tutorial.v1";
     public bool TutorialAtivo => guia != null;
     Canvas guia;
-    Vector3 posicaoInicialCamera;
-    CameraFollow seguindo;
+    bool encerrandoTutorial;
     Image mao, sinal, resposta, cartao, avancar;
     Image[] pontos;
     enum LicaoTutorial { Erro, Acerto, Trampolim }
@@ -25,7 +24,6 @@ public partial class GameManager
 
         licao = LicaoTutorial.Erro;
         continuar = pular = false;
-        seguindo = null;
 
         // Sequência reproduzível, sem alterar o gerador aleatório da partida.
         uint seed = 20261215;
@@ -39,7 +37,6 @@ public partial class GameManager
         retorno = 1 + Bit();
         terceiroGiro = 3 + Bit();
 
-        posicaoInicialCamera = Camera.main.transform.position;
         guia = new GameObject("Tutorial", typeof(Canvas), typeof(CanvasScaler),
             typeof(GraphicRaycaster)).GetComponent<Canvas>();
         guia.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -62,7 +59,7 @@ public partial class GameManager
         cartao.rectTransform.sizeDelta = new Vector2(264, 100);
         cartao.preserveAspect = false;
         sinal = Icone("Sinal", cartao.transform, null, 70, -82, 0);
-        resposta = Icone("Resposta", cartao.transform, "errado", 52, 84, 0);
+        resposta = Icone("Resposta", cartao.transform, null, 52, 84, 0);
         pontos = new Image[4];
         for (int i = 0; i < pontos.Length; i++)
         {
@@ -142,12 +139,13 @@ public partial class GameManager
 
     void MostrarPontos(int quantidade)
     {
+        float centro = resposta.enabled ? 0f : 44f;
+        float intervalo = resposta.enabled ? 26f : 36f;
         for (int i = 0; i < pontos.Length; i++)
         {
             pontos[i].enabled = i < quantidade;
-            pontos[i].rectTransform.anchoredPosition = quantidade == 4
-                ? new Vector2((i % 2)*26 - 13, (i/2)*26 - 13)
-                : new Vector2((i - (quantidade - 1)*.5f)*24, 0);
+            float x = centro + (i - (quantidade - 1) * .5f) * intervalo;
+            pontos[i].rectTransform.anchoredPosition = new Vector2(x, 0);
         }
     }
 
@@ -159,8 +157,8 @@ public partial class GameManager
         MostrarPontos(NumeroSorteado);
         yield return EsperarAvanco();
         yield return painelRoleta.Esconder();
-        resposta.enabled = licao != LicaoTutorial.Acerto;
-        resposta.sprite = Resources.Load<Sprite>(licao == LicaoTutorial.Erro ? "Sprites/errado" : "Sprites/spring");
+        resposta.enabled = licao == LicaoTutorial.Trampolim;
+        if (resposta.enabled) resposta.sprite = Resources.Load<Sprite>("Sprites/spring");
         MostrarPontos(DestinoTutorial);
         if (licao == LicaoTutorial.Trampolim)
             tabuleiro.TrampolimTutorial(JogadorAtual.casaAtual + DestinoTutorial, retorno);
@@ -181,6 +179,7 @@ public partial class GameManager
         {
             resposta.sprite = Resources.Load<Sprite>("Sprites/certo");
             resposta.enabled = true;
+            MostrarPontos(DestinoTutorial);
         }
         else if (licao == LicaoTutorial.Trampolim)
         {
@@ -197,33 +196,108 @@ public partial class GameManager
             yield return RotinaIniciarTurno();
             yield break;
         }
-        var estrela = Icone("Chegada", guia.transform, "estrela", 148, 0, 160);
+        yield return MostrarChegadaTutorial();
+        EncerrarTutorial();
+    }
+
+    IEnumerator MostrarChegadaTutorial()
+    {
+        var jogador = JogadorAtual;
         var camera = Camera.main;
-        seguindo = camera.GetComponent<CameraFollow>();
+        if (jogador?.peca == null || !camera) yield break;
+
+        var seguindo = camera.GetComponent<CameraFollow>();
         if (seguindo) seguindo.enabled = false;
-        var inicio = camera.transform.position;
-        var fim = inicio + Vector3.up * ((tabuleiro.CentroTutorial(tabuleiro.CasaFinal).y / Screen.height - .5f)
-            * 2 * camera.orthographicSize);
-        for (float t = 0; t < 1; t += Time.deltaTime / 2.4f)
+
+        var fantasmaTutorial = CriarFantasmaTutorial(jogador.peca);
+        int primeiraCasa = jogador.casaAtual + 1;
+        float focoY = Mathf.Clamp(camera.transform.position.y - fantasmaTutorial.position.y,
+            -camera.orthographicSize * .3f, camera.orthographicSize * .3f);
+        for (int casa = primeiraCasa; casa <= tabuleiro.CasaFinal; casa++)
         {
-            camera.transform.position = Vector3.Lerp(inicio, fim, Mathf.SmoothStep(0,1,t));
-            estrela.transform.localScale = Vector3.one * Mathf.SmoothStep(0,1,t);
+            var inicio = fantasmaTutorial.position;
+            var destino = tabuleiro.PousoTutorial(casa);
+            float progresso = Mathf.InverseLerp(primeiraCasa, tabuleiro.CasaFinal, casa);
+            float duracao = Mathf.Lerp(.34f, .065f, progresso);
+            for (float t = 0; t < duracao; t += Time.deltaTime)
+            {
+                float p = t / duracao;
+                Vector3 chao = Vector3.Lerp(inicio, destino, p);
+                fantasmaTutorial.position = chao + Vector3.up * (Mathf.Sin(p * Mathf.PI) * .24f);
+                var foco = camera.transform.position;
+                foco.y = Mathf.Lerp(foco.y, chao.y + focoY, 1f - Mathf.Exp(-12f * Time.deltaTime));
+                camera.transform.position = foco;
+                yield return null;
+            }
+            fantasmaTutorial.position = destino;
+        }
+
+        var confeteTutorial = FindAnyObjectByType<CelebracaoVitoria>();
+        Vector3 pouso = fantasmaTutorial.position;
+        if (confeteTutorial)
+        {
+            confeteTutorial.SoltarConfete();
+            StartCoroutine(confeteTutorial.ZoomTutorial(pouso));
+        }
+        for (float t = 0; t < 2.25f; t += Time.deltaTime)
+        {
+            fantasmaTutorial.position = pouso + Vector3.up * (Mathf.Abs(Mathf.Sin(t * Mathf.PI / .45f)) * .42f);
             yield return null;
         }
-        yield return EsperarAvanco();
-        EncerrarTutorial();
+        fantasmaTutorial.position = pouso;
+    }
+
+    Transform CriarFantasmaTutorial(PecaJogador peca)
+    {
+        var raiz = new GameObject("Fantasma do tutorial", typeof(UnityEngine.Rendering.SortingGroup)).transform;
+        raiz.SetParent(transform, true);
+        raiz.position = peca.PosicaoDosPes();
+        raiz.GetComponent<UnityEngine.Rendering.SortingGroup>().sortingOrder = 100;
+        foreach (var parte in peca.GetComponentsInChildren<SpriteRenderer>())
+        {
+            if (!parte.enabled || parte.sprite == null || parte.name == "Contorno") continue;
+            var copia = new GameObject(parte.name, typeof(SpriteRenderer)).GetComponent<SpriteRenderer>();
+            copia.transform.SetParent(raiz, false);
+            copia.transform.SetPositionAndRotation(parte.transform.position, parte.transform.rotation);
+            copia.transform.localScale = raiz.InverseTransformVector(parte.transform.lossyScale);
+            copia.sprite = parte.sprite;
+            copia.flipX = parte.flipX;
+            copia.flipY = parte.flipY;
+            copia.sortingOrder = parte.sortingOrder;
+            Color cor = parte.color;
+            cor.a *= .55f;
+            copia.color = cor;
+        }
+        return raiz;
     }
 
     void EncerrarTutorial()
     {
-        if (!TutorialAtivo) return;
+        if (!TutorialAtivo || encerrandoTutorial) return;
+        encerrandoTutorial = true;
+        StartCoroutine(CarregarPartidaAposTutorial());
+    }
+
+    IEnumerator CarregarPartidaAposTutorial()
+    {
+        while (TransicaoCircular.EmCurso) yield return null;
+        if (!TransicaoCircular.Carregar(gameObject.scene.name))
+        {
+            encerrandoTutorial = false;
+            yield break;
+        }
+
+        // A nova cena sorteia a faixa e começa na primeira amostra.
         PlayerPrefs.SetInt(ChaveTutorial, 1);
+        PlayerPrefs.DeleteKey(ChaveFaixa);
+        PlayerPrefs.DeleteKey(ChavePosicao);
         PlayerPrefs.Save();
-        Destroy(guia.gameObject);
-        guia = null;
-        roleta.NumeroTutorial = -1;
-        Camera.main.transform.position = posicaoInicialCamera;
-        if (seguindo) seguindo.enabled = true;
-        ReiniciarPartida();
+        float volume = musicaPartida.volume;
+        for (float t = 0; t < TransicaoCircular.DuracaoFechamento; t += Time.unscaledDeltaTime)
+        {
+            musicaPartida.volume = Mathf.SmoothStep(volume, 0f, t / TransicaoCircular.DuracaoFechamento);
+            yield return null;
+        }
+        musicaPartida.Stop();
     }
 }

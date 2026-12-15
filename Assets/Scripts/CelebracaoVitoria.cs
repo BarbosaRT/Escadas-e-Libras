@@ -101,23 +101,29 @@ public class CelebracaoVitoria : MonoBehaviour
 
         if (cameraFollow != null) cameraFollow.enabled = false;
 
-        if (confete != null)
-        {
-            confete.Play();
-            if (somConfete != null)
-            {
-                var fonte = gameObject.AddComponent<AudioSource>();
-                fonte.outputAudioMixerGroup = mixerSFX;
-                fonte.PlayOneShot(somConfete);
-                Destroy(fonte, somConfete.length);
-            }
-        }
+        SoltarConfete();
         pecaVencedora.ComecarComemoracao(alturaDoPulo);
 
         if (textoVencedor != null) textoVencedor.text = vencedor.nome + " venceu!";
         MostrarPainel(0f);
         if (painelVitoria != null) painelVitoria.SetActive(true);
-        rotinaZoom = StartCoroutine(RotinaZoom());
+        rotinaZoom = StartCoroutine(RotinaZoom(pecaVencedora.PosicaoDosPes, true));
+    }
+
+    internal void SoltarConfete()
+    {
+        if (confete == null) return;
+        confete.Play();
+        if (somConfete == null) return;
+        var fonte = gameObject.AddComponent<AudioSource>();
+        fonte.outputAudioMixerGroup = mixerSFX;
+        fonte.PlayOneShot(somConfete);
+        Destroy(fonte, somConfete.length);
+    }
+
+    internal void LimparConfete()
+    {
+        if (confete != null) confete.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     private void MostrarPainel(float progresso)
@@ -133,7 +139,9 @@ public class CelebracaoVitoria : MonoBehaviour
         }
     }
 
-    private IEnumerator RotinaZoom()
+    internal IEnumerator ZoomTutorial(Vector3 pouso) => RotinaZoom(() => pouso, false);
+
+    private IEnumerator RotinaZoom(System.Func<Vector3> posicaoDosPes, bool exibirPainel)
     {
         Vector3 inicio = cam.transform.position;
         float tamanhoInicio = cam.orthographicSize;
@@ -141,10 +149,10 @@ public class CelebracaoVitoria : MonoBehaviour
         for (float t = 0f; t < duracaoDoZoom; t += Time.unscaledDeltaTime)
         {
             float p = Mathf.SmoothStep(0f, 1f, t / duracaoDoZoom);
-            MostrarPainel(Mathf.Clamp01(t / 0.38f));
+            if (exibirPainel) MostrarPainel(Mathf.Clamp01(t / 0.38f));
 
             // Foca nos pés (e não na peça), para a câmera não balançar a cada pulo.
-            Vector3 foco = pecaVencedora.PosicaoDosPes() + Vector3.up * alturaDoFoco;
+            Vector3 foco = posicaoDosPes() + Vector3.up * alturaDoFoco;
             Vector3 alvo = new Vector3(foco.x, foco.y, inicio.z);
 
             cam.transform.position = Vector3.Lerp(inicio, alvo, p);
@@ -152,11 +160,14 @@ public class CelebracaoVitoria : MonoBehaviour
             yield return null;
         }
 
-        Vector3 focoFinal = pecaVencedora.PosicaoDosPes() + Vector3.up * alturaDoFoco;
+        Vector3 focoFinal = posicaoDosPes() + Vector3.up * alturaDoFoco;
         cam.transform.position = new Vector3(focoFinal.x, focoFinal.y, inicio.z);
         cam.orthographicSize = tamanhoDoZoom;
-        MostrarPainel(1f);
-        rotinaZoom = null;
+        if (exibirPainel)
+        {
+            MostrarPainel(1f);
+            rotinaZoom = null;
+        }
     }
 
     // ---------- Confete ----------
@@ -230,7 +241,7 @@ public class CelebracaoVitoria : MonoBehaviour
         if (rotinaZoom != null) StopCoroutine(rotinaZoom);
         rotinaZoom = null;
 
-        if (confete != null) confete.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+        LimparConfete();
 
         if (painelVitoria != null) painelVitoria.SetActive(false);
 
