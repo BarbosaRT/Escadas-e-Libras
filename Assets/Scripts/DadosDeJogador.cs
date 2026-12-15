@@ -8,7 +8,9 @@ public enum CorJogador
     Verde,
     Amarelo,
     Azul,
-    Vermelho
+    Vermelho,
+    Roxo,
+    Grafite
 }
 
 public static class CorJogadorExtensions
@@ -18,10 +20,12 @@ public static class CorJogadorExtensions
     {
         switch (cor)
         {
-            case CorJogador.Verde: return new Color32(76, 175, 80, 255);
-            case CorJogador.Amarelo: return new Color32(255, 193, 7, 255);
-            case CorJogador.Azul: return new Color32(33, 150, 243, 255);
-            case CorJogador.Vermelho: return new Color32(244, 67, 54, 255);
+            case CorJogador.Verde: return new Color32(46, 208, 86, 255);
+            case CorJogador.Amarelo: return new Color32(255, 205, 74, 255);
+            case CorJogador.Azul: return new Color32(74, 217, 255, 255);
+            case CorJogador.Vermelho: return new Color32(197, 70, 66, 255);
+            case CorJogador.Roxo: return new Color32(219, 100, 233, 255);
+            case CorJogador.Grafite: return new Color32(73, 68, 84, 255);
             default: return Color.white;
         }
     }
@@ -33,11 +37,13 @@ public struct ConfigJogador
 {
     public string nome;
     public CorJogador cor;
+    public Aparencia aparencia;
 
-    public ConfigJogador(string nome, CorJogador cor)
+    public ConfigJogador(string nome, CorJogador cor, Aparencia aparencia = default)
     {
         this.nome = nome;
         this.cor = cor;
+        this.aparencia = aparencia;
     }
 }
 
@@ -47,6 +53,7 @@ public class Jogador
 {
     public string nome;
     public CorJogador cor;
+    public Aparencia aparencia;
 
     /// <summary>Casa atual no tabuleiro (0 = ainda não saiu do início).</summary>
     public int casaAtual;
@@ -59,10 +66,11 @@ public class Jogador
 
     public Color UnityColor => cor.ToColor();
 
-    public Jogador(string nome, CorJogador cor)
+    public Jogador(string nome, CorJogador cor, Aparencia aparencia = default)
     {
         this.nome = string.IsNullOrWhiteSpace(nome) ? "Jogador" : nome.Trim();
         this.cor = cor;
+        this.aparencia = aparencia;
     }
 
     public void Resetar()
@@ -73,7 +81,7 @@ public class Jogador
 }
 
 /// <summary>
-/// Guarda nomes e cores entre cenas. A Tela de Seleção de Jogadores chama Definir(...)
+/// Guarda nomes, cores e aparências entre cenas. A Tela de Seleção de Jogadores chama Definir(...)
 /// e o GameManager lê aqui ao iniciar. Na tela de vitória, "jogar de novo" reaproveita
 /// os mesmos dados (GDD 5.8) e "trocar jogadores" chama Limpar().
 /// </summary>

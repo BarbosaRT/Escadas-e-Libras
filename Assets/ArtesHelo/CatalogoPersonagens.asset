@@ -1,0 +1,76 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_Script: {fileID: 11500000, guid: 678deb2275874373b7d35c1f93104876, type: 3}
+  m_Name: CatalogoPersonagens
+  m_EditorClassIdentifier: Assembly-CSharp::CatalogoPersonagens
+  corpos:
+  - nome: Corpo 1
+    basePes: 674
+    partes:
+    - {fileID: -5490387746641117608, guid: c5de17d77825f1541bb6f36e0a0b52ad, type: 3}
+    - {fileID: 1126427143758797993, guid: c624fc3cfbaece4488e6afc3a3c2744a, type: 3}
+  - nome: Corpo 2
+    basePes: 671
+    partes:
+    - {fileID: 2477366422693379254, guid: 5d311e2280cedf94f966be7e9d6e2053, type: 3}
+    - {fileID: 1126427143758797993, guid: c624fc3cfbaece4488e6afc3a3c2744a, type: 3}
+  - nome: Corpo 3
+    basePes: 678
+    partes:
+    - {fileID: -7695546611953587190, guid: 922bf1977f3e09548b19ca17f3065708, type: 3}
+    - {fileID: 1126427143758797993, guid: c624fc3cfbaece4488e6afc3a3c2744a, type: 3}
+  - nome: Corpo 4
+    basePes: 672
+    partes:
+    - {fileID: -13349126225423510, guid: 7dd3ce1b8673dcf4e87b06e9a8088715, type: 3}
+    - {fileID: 1126427143758797993, guid: c624fc3cfbaece4488e6afc3a3c2744a, type: 3}
+  acessorios:
+  - nome: Nenhum
+    basePes: 0
+    partes: []
+  - nome: Cartola
+    basePes: 0
+    partes:
+    - {fileID: 5541838534453475227, guid: e605c617854eb804aa52a667a952d3a6, type: 3}
+  - nome: Auréola
+    basePes: 0
+    partes:
+    - {fileID: -5827081734629387623, guid: 13d9cef39b2a6dd4ebe0e41953d17848, type: 3}
+  - nome: Chifres
+    basePes: 0
+    partes:
+    - {fileID: 9179274877833853136, guid: 9611f3746a0bdb24aace3451d2898149, type: 3}
+    - {fileID: -8901293968936062700, guid: 9611f3746a0bdb24aace3451d2898149, type: 3}
+  - nome: Flor
+    basePes: 0
+    partes:
+    - {fileID: 5148294378384829103, guid: 145e3ec7b00225d4eb3c2e79c5df6055, type: 3}
+  - nome: Laço
+    basePes: 0
+    partes:
+    - {fileID: -1080825773777671521, guid: 9b22d9bc3933c7641b57d7701536ff87, type: 3}
+  - nome: Maria-chiquinha
+    basePes: 0
+    partes:
+    - {fileID: 981315755657667587, guid: 26fbc734cacddbd4aa807fed562bf415, type: 3}
+    - {fileID: 2929419825052835489, guid: 26fbc734cacddbd4aa807fed562bf415, type: 3}
+  - nome: Bigode
+    basePes: 0
+    partes:
+    - {fileID: 5776171257312985808, guid: 96eff114f7578bb4ab87858bf2aaebc6, type: 3}
+    - {fileID: 3823689525122953109, guid: 96eff114f7578bb4ab87858bf2aaebc6, type: 3}
+  - nome: Cílios
+    basePes: 0
+    partes:
+    - {fileID: -2801943901823146206, guid: 91fba030cbabbe74fbf827aecb022b4c, type: 3}
+    - {fileID: 8962253000851247217, guid: 91fba030cbabbe74fbf827aecb022b4c, type: 3}
+  - nome: Asas
+    basePes: 0
+    partes:
+    - {fileID: 8336939140389657016, guid: 7820816daa59e7f42b979e7c7a19bd1d, type: 3}
+    - {fileID: 7947581066805364231, guid: 7820816daa59e7f42b979e7c7a19bd1d, type: 3}

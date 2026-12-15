@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -7,7 +6,7 @@ using UnityEngine.UI;
 
 /// <summary>
 /// Tela de seleção de personagens: duas etapas (Jogador 1 e Jogador 2) na mesma cena.
-/// Cada jogador escolhe nome e cor; as duas cores nunca se repetem (se o jogador escolhe a
+/// Cada jogador escolhe nome, aparência e cor; as duas cores nunca se repetem (se o jogador escolhe a
 /// cor que o outro está usando, os dois trocam). O botão Jogar grava a configuração e carrega a partida.
 /// </summary>
 public class SelecaoPersonagens : MonoBehaviour
@@ -23,7 +22,6 @@ public class SelecaoPersonagens : MonoBehaviour
 
     [Header("Elementos da tela")]
     [SerializeField] private TMP_InputField campoNome;
-    [SerializeField] private Image imagemPeca;
     [SerializeField] private OpcaoCor[] opcoes;
 
     [Header("Navegação")]
@@ -38,11 +36,24 @@ public class SelecaoPersonagens : MonoBehaviour
     [Header("Cenas")]
     [SerializeField] private string cenaDoJogo = "Game";
     [Tooltip("Cena para onde o botão voltar leva na etapa do Jogador 1 (menu inicial).")]
-    [SerializeField] private string cenaDoMenu = "Menu";
+    [SerializeField] private string cenaDoMenu = "Inicio";
 
     [Header("Visual")]
     [SerializeField] private float escalaCorSelecionada = 1.25f;
     [SerializeField] private int limiteCaracteresNome = 12;
+
+    [SerializeField] private CatalogoPersonagens catalogo;
+    [SerializeField] private Image[] corpos, acessorios;
+    [SerializeField] private Image cabeca;
+    [SerializeField] private Button[] coresAcessorio, miniaturas;
+    [SerializeField] private RectTransform[] posicoes;
+    [SerializeField] private RectTransform corpoEsquerda, corpoDireita;
+    [SerializeField] private Button[] miniaturasCorpo;
+
+    private readonly Aparencia[] visuais = {
+        new Aparencia { corAcessorio = CorJogador.Amarelo },
+        new Aparencia { corAcessorio = CorJogador.Azul }
+    };
 
     private int etapa; // 0 = Jogador 1, 1 = Jogador 2
     private readonly string[] nomes = { "", "" };
@@ -58,22 +69,34 @@ public class SelecaoPersonagens : MonoBehaviour
 
         for (int i = 0; i < opcoes.Length; i++)
         {
-            int indice = i; // captura para o lambda
-            if (opcoes[i].botao != null) opcoes[i].botao.onClick.AddListener(() => EscolherCor(indice));
+            int indice = i;
+            opcoes[i].botao.onClick.AddListener(() => EscolherCor(indice));
+            coresAcessorio[i].onClick.AddListener(() =>
+            {
+                visuais[etapa].corAcessorio = opcoes[indice].cor;
+                AtualizarCores();
+            });
         }
+        for (int i = 0; i < miniaturas.Length; i++)
+        {
+            int indice = i;
+            miniaturas[i].onClick.AddListener(() => SelecionarAcessorio(indice));
+        }
+        for (int i = 0; i < miniaturasCorpo.Length; i++)
+        {
+            int indice = i;
+            miniaturasCorpo[i].onClick.AddListener(() =>
+            {
+                visuais[etapa].corpo = indice;
+                AtualizarVisual();
+            });
+        }
+
 
         if (botaoProximo != null) botaoProximo.onClick.AddListener(() => MostrarEtapa(1));
         if (botaoAnterior != null) botaoAnterior.onClick.AddListener(() => MostrarEtapa(0));
         if (botaoJogar != null) botaoJogar.onClick.AddListener(Jogar);
         if (botaoVoltar != null) botaoVoltar.onClick.AddListener(Voltar);
-    }
-
-    private void Start()
-    {
-        if (opcoes.Length < 2)
-            Debug.LogError("[SelecaoPersonagens] São necessárias pelo menos 2 cores.", this);
-
-        MostrarEtapa(0);
     }
 
     // ---------- Etapas ----------
@@ -114,13 +137,62 @@ public class SelecaoPersonagens : MonoBehaviour
         for (int i = 0; i < opcoes.Length; i++)
         {
             if (opcoes[i].botao == null) continue;
+            bool selecionado = visuais[etapa].corAcessorio == opcoes[i].cor;
+            coresAcessorio[i].transform.localScale = Vector3.one * (selecionado ? escalaCorSelecionada : 1f);
             opcoes[i].botao.transform.localScale = Vector3.one * (i == atual ? escalaCorSelecionada : 1f);
         }
 
-        // A peça de pré-visualização recebe a cor da bolinha escolhida.
-        // A peça de pré-visualização usa a MESMA cor que a peça terá no jogo.
-        if (imagemPeca != null)
-            imagemPeca.color = opcoes[atual].cor.ToColor();
+        AtualizarVisual();
+    }
+
+    private void SelecionarAcessorio(int indice)
+    {
+        visuais[etapa].acessorio = (indice + miniaturas.Length) % miniaturas.Length;
+        AtualizarVisual();
+    }
+
+    private void AtualizarVisual()
+    {
+        var visual = visuais[etapa];
+        var cor = opcoes[corEscolhida[etapa]].cor.ToColor();
+        cabeca.color = cor;
+        for (int i = 0; i < corpos.Length; i++)
+        {
+            corpos[i].enabled = i == visual.corpo;
+            corpos[i].color = cor;
+        }
+        var corAcessorio = visual.corAcessorio.ToColor();
+        foreach (var parte in acessorios)
+        {
+            parte.enabled = parte.transform.parent.GetSiblingIndex() == visual.acessorio;
+            parte.color = corAcessorio;
+        }
+        int anterior = (visual.corpo + miniaturasCorpo.Length - 1) % miniaturasCorpo.Length;
+        int seguinte = (visual.corpo + 1) % miniaturasCorpo.Length;
+        for (int i = 0; i < miniaturasCorpo.Length; i++)
+        {
+            var item = miniaturasCorpo[i];
+            item.transform.Find("Ícone").GetComponent<Image>().color = cor;
+            item.gameObject.SetActive(i == anterior || i == seguinte);
+            if (item.gameObject.activeSelf)
+                ((RectTransform)item.transform).anchoredPosition =
+                    (i == anterior ? corpoEsquerda : corpoDireita).anchoredPosition;
+        }
+
+        // Os encaixes e todas as miniaturas já estão na cena.
+        for (int i = 0; i < miniaturas.Length; i++)
+        {
+            int lugar = (i - visual.acessorio + miniaturas.Length + posicoes.Length / 2) % miniaturas.Length;
+            var item = miniaturas[i];
+            foreach (Transform parte in item.transform)
+                if (parte.TryGetComponent<Image>(out var icone)) icone.color = corAcessorio;
+            bool lateral = lugar < posicoes.Length && lugar != posicoes.Length / 2;
+            item.gameObject.SetActive(lateral);
+            if (!lateral) continue;
+            var retangulo = (RectTransform)item.transform;
+            retangulo.anchoredPosition = posicoes[lugar].anchoredPosition;
+            retangulo.localScale = posicoes[lugar].localScale;
+        }
     }
 
     // ---------- Saída da tela ----------
@@ -130,7 +202,7 @@ public class SelecaoPersonagens : MonoBehaviour
         {
             string nome = nomes[i] == null ? "" : nomes[i].Trim();
             if (string.IsNullOrEmpty(nome)) nome = "Jogador " + (i + 1);
-            return new ConfigJogador(nome, opcoes[corEscolhida[i]].cor);
+            return new ConfigJogador(nome, opcoes[corEscolhida[i]].cor, visuais[i]);
         }
 
         ConfiguracaoPartida.Definir(Montar(0), Montar(1));

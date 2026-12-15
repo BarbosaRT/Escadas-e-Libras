@@ -140,6 +140,13 @@ public class GameManager : MonoBehaviour
         if (Instance == this) Instance = null;
     }
 
+    [Header("Som da vitória")]
+    [SerializeField] private AudioSource musicaPartida;
+    [SerializeField] private AudioClip musicaVitoria, efeitoVitoria;
+    [SerializeField] private UnityEngine.Audio.AudioMixerGroup grupoEfeito;
+    private AudioSource fonteEfeito;
+    private AudioClip temaPartida;
+
     private void Start()
     {
         if (Instance != this) return;
@@ -150,6 +157,12 @@ public class GameManager : MonoBehaviour
             enabled = false;
             return;
         }
+
+        temaPartida = musicaPartida.clip;
+        fonteEfeito = gameObject.AddComponent<AudioSource>();
+        fonteEfeito.playOnAwake = false;
+        fonteEfeito.outputAudioMixerGroup = grupoEfeito;
+        fonteEfeito.clip = efeitoVitoria;
 
         CriarJogadores();
         if (jogadores.Count == 0) return;
@@ -167,6 +180,14 @@ public class GameManager : MonoBehaviour
     {
         StopAllCoroutines();
         rotinaEsconderRoleta = null;
+
+        if (Estado == EstadoPartida.FimDeJogo)
+        {
+            fonteEfeito.Stop();
+            musicaPartida.Stop();
+            musicaPartida.clip = temaPartida;
+            musicaPartida.Play();
+        }
 
         foreach (var jogador in jogadores) jogador.Resetar();
         indiceAtual = 0;
@@ -241,6 +262,11 @@ public class GameManager : MonoBehaviour
         if (botaoConfirmar != null) botaoConfirmar.gameObject.SetActive(false);
         StartCoroutine(painelRoleta.Esconder());
 
+        musicaPartida.Stop();
+        musicaPartida.clip = musicaVitoria;
+        double inicio = AudioSettings.dspTime + 0.05;
+        musicaPartida.PlayScheduled(inicio);
+        fonteEfeito.PlayScheduled(inicio);
         OnVitoria?.Invoke(vencedor);
     }
 
@@ -263,7 +289,7 @@ public class GameManager : MonoBehaviour
         jogadores.Clear();
         for (int i = 0; i < configs.Count; i++)
         {
-            var jogador = new Jogador(configs[i].nome, configs[i].cor);
+            var jogador = new Jogador(configs[i].nome, configs[i].cor, configs[i].aparencia);
             jogadores.Add(jogador);
 
             if (pecas != null && i < pecas.Length && pecas[i] != null) pecas[i].Configurar(jogador);

@@ -26,6 +26,7 @@ public class PecaJogador : MonoBehaviour
     [SerializeField] private float tamanhoGizmo = 0.08f;
 
     [Header("Corpo (será pintado com a cor do jogador)")]
+    [SerializeField] private CatalogoPersonagens catalogo;
     [SerializeField] private Renderer[] renderersCorpo;
 
     [Header("Outline de turno")]
@@ -143,7 +144,11 @@ public class PecaJogador : MonoBehaviour
         }
 
         PosicaoInicialDosPes = PosicaoDosPes();
+        GuardarMateriais();
+    }
 
+    private void GuardarMateriais()
+    {
         if (materialContorno != null && renderersCorpo != null)
         {
             materiaisOriginais = new Material[renderersCorpo.Length];
@@ -160,7 +165,24 @@ public class PecaJogador : MonoBehaviour
         Jogador = jogador;
         jogador.peca = this;
 
-        Pintar(renderersCorpo, jogador.UnityColor);
+        if (catalogo != null)
+        {
+            // As camadas já existem na cena, inclusive os dois recortes opcionais.
+            var corpo = (SpriteRenderer)renderersCorpo[0];
+            float escalaArte = corpo.transform.localScale.x / corpo.sprite.pixelsPerUnit;
+            int i = 0;
+            foreach (var (sprite, centro, cor, _) in catalogo.Montar(jogador.aparencia, jogador.UnityColor))
+            {
+                var parte = (SpriteRenderer)renderersCorpo[i++];
+                parte.enabled = true;
+                parte.sprite = sprite;
+                parte.color = cor;
+                parte.transform.localPosition = pesLocal + (Vector3)(centro + sprite.pivot - sprite.rect.size * 0.5f) * escalaArte;
+            }
+            while (i < renderersCorpo.Length) renderersCorpo[i++].enabled = false;
+            centroLocal = pesLocal + Vector3.up * (599f * escalaArte / 2);
+        }
+        else Pintar(renderersCorpo, jogador.UnityColor);
         DefinirDestaque(false);
     }
 
