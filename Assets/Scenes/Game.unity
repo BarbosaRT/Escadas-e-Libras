@@ -5385,6 +5385,8 @@ MonoBehaviour:
   quantidadeDeTrampolins: 8
   chanceDeEscada: 0.69
   musicaPartida: {fileID: 326031278}
+  segundaMusica: {fileID: 8300000, guid: d633027e0e25d584cb0e10e0345eb008, type: 3}
+  duracaoFade: 0.85
   musicaVitoria: {fileID: 8300000, guid: 6c261ad51d02e5c4f88ad48182e36124, type: 3}
   efeitoVitoria: {fileID: 8300000, guid: 905defe5fb1cc574faf3331756d6db7e, type: 3}
   grupoEfeito: {fileID: 24300002, guid: d8886df21f87f534e845923a995b641f, type: 2}

@@ -1,105 +1,108 @@
-using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.SceneManagement;
 
-/// <summary>
-/// Botão JOGAR: toca o pulo da peça e, depois de um delay, inicia a transição circular
-/// (que acontece enquanto a peça ainda pula, ficando por cima dela).
-/// </summary>
 public class TransicaoJogar : MonoBehaviour
 {
     [Header("Elementos")]
     [SerializeField] private Button botaoJogar;
-    [Tooltip("Animator da Image do personagem.")]
     [SerializeField] private Animator animador;
-    [Tooltip("Nome do STATE de pulo no Animator Controller (o nome do estado, não do clip).")]
     [SerializeField] private string estadoDoPulo = "jump";
-    [Tooltip("Usado se o estado não for encontrado.")]
-    [SerializeField] private float duracaoPadraoDoPulo = 0.8f;
+
+    [Header("Salto")]
+    [Tooltip("Tempo do clipe até o início do giro.")]
+    [SerializeField, Min(0)] private float preparacao = 0.8f;
+    [SerializeField, Min(0.01f)] private float duracaoGiro = 0.72f;
+    [Tooltip("Centro da peça no pouso em relação ao centro do Canvas.")]
+    [SerializeField] private Vector2 pouso = new Vector2(-6f, 200f);
 
     [Header("Transição")]
-    [Tooltip("Material criado a partir do shader UI/IrisTransition.")]
     [SerializeField] private Material materialIris;
-    [Tooltip("Use o conta-gotas para pegar o verde do botão JOGAR.")]
     [SerializeField] private Color corDaTransicao = new Color32(46, 125, 50, 255);
-    [SerializeField] private string cenaDestino = "Selecao";
-    [Tooltip("Segundos depois do clique até o verde começar a abrir (a peça já está pulando).")]
-    [SerializeField] private float atrasoDaTransicao = 0.3f;
-    [Tooltip("Duração do verde abrindo e cobrindo a tela.")]
-    [SerializeField] private float duracaoCobrir = 0.7f;
-    [Tooltip("Duração do buraco abrindo e revelando a cena nova.")]
-    [SerializeField] private float duracaoRevelar = 0.8f;
-    [Tooltip("Tempo para a peça sumir quando o buraco começa a abrir. 0 = some de uma vez ao fim.")]
-    [SerializeField] private float duracaoSumirPersonagem = 0.3f;
-    [Tooltip("A íris abre a partir do centro da peça. Desmarcado = centro da tela.")]
-    [SerializeField] private bool centrarNoPersonagem = true;
-
-    [Tooltip("Segundos DEPOIS DO CLIQUE em que a cena nova é carregada (com o verde já cobrindo a tela). " +
-         "Menor que a duração do pulo = a cena troca antes de o pulo acabar. Negativo = espera o pulo terminar.")]
-    [SerializeField] private float momentoDeCarregarCena = 1.2f;
-    [Tooltip("Segundos DEPOIS DO CLIQUE em que a peça faz fade-out, mesmo que a animação ainda não tenha acabado. " +
-             "Negativo = sem limite (some junto com a revelação).")]
-    [SerializeField] private float tempoMaximoDaAnimacao = 3f;
+    [SerializeField] private string cenaDestino = "Seleção";
+    [SerializeField, Min(0.01f)] private float duracaoCobrir = 0.53f;
+    [SerializeField, Min(0.01f)] private float duracaoRevelar = 0.62f;
 
     private bool executando;
+    private Scene selecao;
+    private int quadroDaCarga;
+    private GameObject[] raizes;
+    private CanvasGroup interfaceSelecao;
 
     private void Awake()
     {
         if (botaoJogar != null) botaoJogar.onClick.AddListener(Iniciar);
     }
 
+    private void Start()
+    {
+        // A ativação de uma cena inteira no quadro do pouso interrompe o giro.
+        SceneManager.sceneLoaded += PrepararSelecao;
+        SceneManager.LoadSceneAsync(cenaDestino, LoadSceneMode.Additive);
+    }
+
+    private void PrepararSelecao(Scene cena, LoadSceneMode modo)
+    {
+        if (modo != LoadSceneMode.Additive || cena.name != cenaDestino) return;
+        SceneManager.sceneLoaded -= PrepararSelecao;
+        selecao = cena;
+        quadroDaCarga = Time.frameCount;
+        raizes = System.Array.FindAll(cena.GetRootGameObjects(), raiz => raiz.activeSelf);
+        foreach (var raiz in raizes)
+        {
+            // Mantém o layout e as fontes prontos sem mostrar a seleção ou receber toques.
+            if (raiz.TryGetComponent<Canvas>(out _))
+            {
+                interfaceSelecao = raiz.AddComponent<CanvasGroup>();
+                interfaceSelecao.alpha = 0f;
+                interfaceSelecao.interactable = false;
+                interfaceSelecao.blocksRaycasts = false;
+            }
+            else raiz.SetActive(false);
+        }
+    }
+
+    private void OnDestroy() => SceneManager.sceneLoaded -= PrepararSelecao;
+
+    // O primeiro layout acontece no fim do quadro de carga. O quadro seguinte
+    // ainda pode incluir esse custo no delta de tempo do Animator.
+    internal bool Pronta => raizes != null && Time.frameCount > quadroDaCarga + 1;
+
+    internal void MostrarSelecao()
+    {
+        SceneManager.SetActiveScene(selecao);
+        foreach (var raiz in gameObject.scene.GetRootGameObjects()) raiz.SetActive(false);
+        foreach (var raiz in raizes) raiz.SetActive(true);
+        if (interfaceSelecao != null)
+        {
+            interfaceSelecao.alpha = 1f;
+            Destroy(interfaceSelecao);
+        }
+    }
+
     private void Iniciar()
     {
         if (executando) return;
         executando = true;
-
         botaoJogar.interactable = false;
-        StartCoroutine(Rotina());
+
+        var objeto = new GameObject("TransicaoCircular", typeof(RectTransform));
+        objeto.AddComponent<TransicaoCircular>().Iniciar(animador, materialIris, corDaTransicao,
+            this, preparacao, duracaoGiro, pouso, duracaoCobrir, duracaoRevelar);
     }
 
-    private IEnumerator Rotina()
+    internal void IniciarPulo()
     {
-        float duracaoAnimacao = duracaoPadraoDoPulo;
-
         if (animador != null)
         {
-            animador.enabled = true;
+            animador.updateMode = AnimatorUpdateMode.UnscaledTime;
             int hash = Animator.StringToHash(estadoDoPulo);
-
             if (animador.HasState(0, hash))
             {
+                animador.enabled = true;
                 animador.Play(hash, 0, 0f);
                 animador.Update(0f);
-                duracaoAnimacao = animador.GetCurrentAnimatorStateInfo(0).length;
-            }
-            else
-            {
-                Debug.LogWarning("[TransicaoJogar] Estado '" + estadoDoPulo + "' não existe no Animator.", this);
             }
         }
-
-        // Instante (tempo real) em que o pulo termina: a cena só carrega depois disso.
-        float instanteDoClique = Time.unscaledTime;
-        float fimDaAnimacao = instanteDoClique + duracaoAnimacao;
-
-        // Instante (tempo real) em que a cena pode carregar.
-        float instanteDeCarregar = momentoDeCarregarCena >= 0f
-            ? instanteDoClique + momentoDeCarregarCena
-            : fimDaAnimacao;
-
-        // Instante (tempo real) em que a peça começa o fade-out. Infinito = sem limite.
-        float instanteDoFade = tempoMaximoDaAnimacao >= 0f
-            ? instanteDoClique + tempoMaximoDaAnimacao
-            : float.PositiveInfinity;
-
-        if (atrasoDaTransicao > 0f) yield return new WaitForSecondsRealtime(atrasoDaTransicao);
-
-        var objeto = new GameObject("TransicaoCircular");
-        var transicao = objeto.AddComponent<TransicaoCircular>();
-        transicao.Iniciar(
-            animador != null ? (RectTransform)animador.transform : null,
-            materialIris, corDaTransicao, cenaDestino,
-            duracaoCobrir, duracaoRevelar, duracaoSumirPersonagem,
-            centrarNoPersonagem, instanteDeCarregar, instanteDoFade);
     }
 }

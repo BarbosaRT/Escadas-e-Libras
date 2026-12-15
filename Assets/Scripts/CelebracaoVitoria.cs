@@ -35,6 +35,8 @@ public class CelebracaoVitoria : MonoBehaviour
 
     private Coroutine rotinaZoom;
     private ParticleSystem confete;
+    private CanvasGroup grupoVitoria;
+    private Vector3 escalaTitulo;
     private PecaJogador pecaVencedora;
     private bool comemorando;
     private Vector3 posicaoOriginalCamera;
@@ -43,7 +45,25 @@ public class CelebracaoVitoria : MonoBehaviour
     private void Start()
     {
         if (cam == null) cam = Camera.main;
-        if (painelVitoria != null) painelVitoria.SetActive(false);
+        if (textoVencedor != null)
+        {
+            escalaTitulo = textoVencedor.transform.localScale;
+            textoVencedor.richText = false;
+            textoVencedor.textWrappingMode = TextWrappingModes.NoWrap;
+            textoVencedor.enableAutoSizing = true;
+            textoVencedor.fontStyle = FontStyles.Bold;
+            textoVencedor.color = new Color32(54, 51, 50, 255);
+        }
+        if (painelVitoria != null)
+        {
+            grupoVitoria = painelVitoria.GetComponent<CanvasGroup>();
+            if (grupoVitoria == null) grupoVitoria = painelVitoria.AddComponent<CanvasGroup>();
+            grupoVitoria.alpha = 0f;
+            painelVitoria.SetActive(true);
+            Canvas.ForceUpdateCanvases();
+            painelVitoria.SetActive(false);
+        }
+        if (cam != null) PrepararConfete();
         if (cameraFollow == null && cam != null) cameraFollow = cam.GetComponent<CameraFollow>();
 
         if (GameManager.Instance == null)
@@ -75,12 +95,25 @@ public class CelebracaoVitoria : MonoBehaviour
         tamanhoOriginalCamera = cam.orthographicSize;
         if (cameraFollow != null) cameraFollow.enabled = false;
 
-        rotinaZoom = StartCoroutine(RotinaZoom());
-        IniciarConfete();
+        if (confete != null) confete.Play();
         pecaVencedora.ComecarComemoracao(alturaDoPulo);
 
-        if (textoVencedor != null) textoVencedor.text = vencedor.nome;
+        if (textoVencedor != null) textoVencedor.text = vencedor.nome + " venceu!";
         if (painelVitoria != null) painelVitoria.SetActive(true);
+        rotinaZoom = StartCoroutine(RotinaZoom());
+    }
+
+    private void MostrarPainel(float progresso)
+    {
+        if (grupoVitoria == null) return;
+        grupoVitoria.alpha = Mathf.SmoothStep(0f, 1f, progresso);
+        grupoVitoria.interactable = grupoVitoria.blocksRaycasts = progresso >= 0.8f;
+        if (textoVencedor != null)
+        {
+            float escala = 1f - 0.16f * Mathf.Pow(1f - progresso, 3f)
+                + 0.035f * Mathf.Sin(Mathf.PI * progresso);
+            textoVencedor.transform.localScale = escalaTitulo * escala;
+        }
     }
 
     private IEnumerator RotinaZoom()
@@ -91,6 +124,7 @@ public class CelebracaoVitoria : MonoBehaviour
         for (float t = 0f; t < duracaoDoZoom; t += Time.unscaledDeltaTime)
         {
             float p = Mathf.SmoothStep(0f, 1f, t / duracaoDoZoom);
+            MostrarPainel(Mathf.Clamp01(t / 0.38f));
 
             // Foca nos pés (e não na peça), para a câmera não balançar a cada pulo.
             Vector3 foco = pecaVencedora.PosicaoDosPes() + Vector3.up * alturaDoFoco;
@@ -104,11 +138,12 @@ public class CelebracaoVitoria : MonoBehaviour
         Vector3 focoFinal = pecaVencedora.PosicaoDosPes() + Vector3.up * alturaDoFoco;
         cam.transform.position = new Vector3(focoFinal.x, focoFinal.y, inicio.z);
         cam.orthographicSize = tamanhoDoZoom;
+        MostrarPainel(1f);
         rotinaZoom = null;
     }
 
     // ---------- Confete ----------
-    private void IniciarConfete()
+    private void PrepararConfete()
     {
         // Preso à câmera, cai do topo da tela mesmo com o zoom.
         float largura = tamanhoDoZoom * cam.aspect * 2f;
@@ -122,7 +157,7 @@ public class CelebracaoVitoria : MonoBehaviour
         var renderer = confete.GetComponent<ParticleSystemRenderer>();
         if (renderer != null) renderer.sortingOrder = ordemDoConfete;
 
-        confete.Play();
+        confete.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
 
     private ParticleSystem CriarConfeteSimples(float largura)
@@ -178,8 +213,7 @@ public class CelebracaoVitoria : MonoBehaviour
         if (rotinaZoom != null) StopCoroutine(rotinaZoom);
         rotinaZoom = null;
 
-        if (confete != null) Destroy(confete.gameObject);
-        confete = null;
+        if (confete != null) confete.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
         if (painelVitoria != null) painelVitoria.SetActive(false);
 

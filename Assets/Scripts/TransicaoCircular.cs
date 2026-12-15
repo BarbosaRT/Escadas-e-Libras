@@ -2,162 +2,193 @@ using System.Collections;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
-/// <summary>
-/// 1) O verde abre a partir do centro e cobre a tela, com a peça por cima.
-/// 2) Espera o pulo terminar e carrega a cena por baixo.
-/// 3) Um buraco abre no verde (a peça some junto) e revela a cena nova.
-/// Sobrevive à troca de cena (DontDestroyOnLoad).
-/// </summary>
+/// <summary>Mantém a peça em primeiro plano desde a decolagem até o encaixe na seleção.</summary>
 public class TransicaoCircular : MonoBehaviour
 {
-    public void Iniciar(RectTransform personagem, Material material, Color cor, string cena,
-    float cobrir, float revelar, float sumir, bool centrar,
-    float instanteDeCarregar, float instanteDoFade)
+    private Material iris;
+    private Canvas canvas;
+
+    public void Iniciar(Animator animador, Material material, Color cor, TransicaoJogar menu,
+        float preparacao, float giro, Vector2 pouso, float cobrir, float revelar)
     {
         DontDestroyOnLoad(gameObject);
-        StartCoroutine(Rotina(personagem, material, cor, cena, cobrir, revelar, sumir, centrar,
-            instanteDeCarregar, instanteDoFade));
+        var peca = animador != null ? animador.GetComponent<Image>() : null;
+        canvas = gameObject.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = short.MaxValue;
+        if (peca != null) canvas.scaleFactor = peca.canvas.rootCanvas.scaleFactor;
+        gameObject.AddComponent<GraphicRaycaster>();
+
+        // A imagem transparente já bloqueia um segundo toque durante a preparação.
+        var fundo = NovaImagem("Íris");
+        fundo.rectTransform.anchorMin = Vector2.zero;
+        fundo.rectTransform.anchorMax = Vector2.one;
+        fundo.rectTransform.sizeDelta = Vector2.zero;
+        fundo.color = cor;
+        iris = new Material(material);
+        fundo.material = iris;
+        iris.SetFloat("_Radius", 0f);
+        iris.SetFloat("_Fill", 1f);
+
+        StartCoroutine(Animar(animador, peca, menu, preparacao, giro, pouso, cobrir, revelar));
     }
 
-    private IEnumerator Rotina(RectTransform personagem, Material material, Color cor, string cena,
-        float cobrir, float revelar, float sumir, bool centrar,
-        float instanteDeCarregar, float instanteDoFade)
+    private Image NovaImagem(string nome)
     {
-        // ---------- Centro da íris (calculado antes de mover a peça) ----------
-        Vector2 centro = new Vector2(0.5f, 0.5f);
-        Canvas origem = personagem != null ? personagem.GetComponentInParent<Canvas>().rootCanvas : null;
+        var imagem = new GameObject(nome, typeof(Image)).GetComponent<Image>();
+        imagem.rectTransform.SetParent(transform, false);
+        return imagem;
+    }
 
-        if (centrar && personagem != null)
+    private IEnumerator Animar(Animator animador, Image peca, TransicaoJogar menu, float preparacao,
+        float giro, Vector2 pouso, float cobrir, float revelar)
+    {
+        Scene origem = menu.gameObject.scene;
+        while (!menu.Pronta) yield return null;
+        menu.IniciarPulo();
+        yield return new WaitForSecondsRealtime(preparacao);
+
+        // O clipe anima a preparação. A partir do giro, usamos coordenadas do Canvas
+        // para que as âncoras do menu não desloquem o pouso em telas mais altas.
+        Vector2 inicio = default, tamanho = default;
+        if (peca != null)
         {
-            Camera camOrigem = origem.renderMode == RenderMode.ScreenSpaceOverlay ? null : origem.worldCamera;
-            Vector3 mundo = personagem.TransformPoint(personagem.rect.center);
-            Vector2 tela = RectTransformUtility.WorldToScreenPoint(camOrigem, mundo);
-            centro = new Vector2(tela.x / Screen.width, tela.y / Screen.height);
+            animador.enabled = false;
+            var rt = peca.rectTransform;
+            inicio = (Vector2)rt.localPosition;
+            tamanho = rt.rect.size;
+            rt.SetParent(transform, false);
+            rt.anchorMin = rt.anchorMax = Vector2.one * 0.5f;
+            peca.raycastTarget = false;
         }
 
-        // ---------- Canvas persistente, acima de tudo ----------
-        var canvas = gameObject.AddComponent<Canvas>();
-        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-        canvas.sortingOrder = short.MaxValue - 1;
+        var eventos = EventSystem.current;
+        if (eventos != null && eventos.gameObject.scene == origem)
+            eventos.gameObject.SetActive(false);
 
-        var escalaOrigem = origem != null ? origem.GetComponent<CanvasScaler>() : null;
-        if (escalaOrigem != null)
+        float raio = ConfigurarIris(pouso);
+        float duracao = Mathf.Max(giro, cobrir);
+        for (float t = 0f; ; t += Time.unscaledDeltaTime)
         {
-            var escala = gameObject.AddComponent<CanvasScaler>();
-            escala.uiScaleMode = escalaOrigem.uiScaleMode;
-            escala.referenceResolution = escalaOrigem.referenceResolution;
-            escala.screenMatchMode = escalaOrigem.screenMatchMode;
-            escala.matchWidthOrHeight = escalaOrigem.matchWidthOrHeight;
-            escala.referencePixelsPerUnit = escalaOrigem.referencePixelsPerUnit;
-            escala.scaleFactor = escalaOrigem.scaleFactor;
-        }
-
-        gameObject.AddComponent<GraphicRaycaster>(); // bloqueia cliques durante a transição
-
-        // ---------- Verde (criado primeiro, fica ABAIXO da peça) ----------
-        var objetoIris = new GameObject("Iris", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-        var rtIris = (RectTransform)objetoIris.transform;
-        rtIris.SetParent(transform, false);
-        rtIris.anchorMin = Vector2.zero;
-        rtIris.anchorMax = Vector2.one;
-        rtIris.offsetMin = Vector2.zero;
-        rtIris.offsetMax = Vector2.zero;
-
-        var iris = objetoIris.GetComponent<Image>();
-        iris.color = cor;
-        iris.material = new Material(material);
-        iris.raycastTarget = true;
-        Material mat = iris.material;
-
-        float aspecto = (float)Screen.width / Screen.height;
-        float dx = Mathf.Max(centro.x, 1f - centro.x) * aspecto;
-        float dy = Mathf.Max(centro.y, 1f - centro.y);
-        float raioMax = Mathf.Sqrt(dx * dx + dy * dy) * 1.05f;
-
-        mat.SetVector("_Center", new Vector4(centro.x, centro.y, 0f, 0f));
-        mat.SetFloat("_Aspect", aspecto);
-        mat.SetFloat("_Fill", 1f);   // modo preenchimento: verde DENTRO do raio
-        mat.SetFloat("_Radius", 0f); // começa sem nada visível
-
-        // ---------- A peça passa a viver neste canvas, por cima do verde ----------
-        CanvasGroup grupo = null;
-        if (personagem != null)
-        {
-            personagem.SetParent(transform, true); // o Animator continua tocando
-            personagem.SetAsLastSibling();
-
-            // Canvas próprio, com ordem maior que a do verde: garante que fica por cima.
-            var canvasPeca = personagem.GetComponent<Canvas>();
-            if (canvasPeca == null) canvasPeca = personagem.gameObject.AddComponent<Canvas>();
-            canvasPeca.overrideSorting = true;
-            canvasPeca.sortingOrder = short.MaxValue; // mesmo canvas raiz, mas a peça passa à frente
-            personagem.gameObject.AddComponent<GraphicRaycaster>().enabled = false;
-
-            grupo = personagem.GetComponent<CanvasGroup>();
-            if (grupo == null) grupo = personagem.gameObject.AddComponent<CanvasGroup>();
-            grupo.blocksRaycasts = false;
-        }
-
-        // ---------- 1) O verde abre e cobre a tela ----------
-        for (float t = 0f; t < cobrir; t += Time.unscaledDeltaTime)
-        {
-            float p = Mathf.SmoothStep(0f, 1f, t / cobrir);
-            mat.SetFloat("_Radius", Mathf.Lerp(0f, raioMax, p));
-            yield return null;
-        }
-        mat.SetFloat("_Radius", raioMax);
-
-        // ---------- 2) Espera o momento de carregar e carrega a cena por baixo ----------
-        // (o verde já cobriu a tela, então a troca fica escondida)
-        // O fade da peça é controlado por relógio próprio, então pode começar já durante a espera.
-        while (Time.unscaledTime < instanteDeCarregar)
-        {
-            AtualizarFade(grupo, instanteDoFade, sumir);
+            float abertura = Mathf.InverseLerp(duracao - cobrir, duracao, t);
+            iris.SetFloat("_Radius", raio * abertura * abertura * (2f - abertura));
+            if (peca != null)
+                Girar(peca.rectTransform, inicio, tamanho, pouso, Mathf.Clamp01(t / giro));
+            if (t >= duracao) break;
             yield return null;
         }
 
-        AsyncOperation carregamento = SceneManager.LoadSceneAsync(cena);
-        while (!carregamento.isDone)
-        {
-            AtualizarFade(grupo, instanteDoFade, sumir);
-            yield return null;
-        }
-
-        yield return null; // frames para o Start() da cena nova rodar por baixo
+        menu.MostrarSelecao();
+        // O primeiro quadro da seleção ainda está coberto. Projete as partes
+        // no quadro seguinte, com a câmera pronta, já avançando a abertura.
         yield return null;
 
-        // ---------- 3) Um buraco abre no verde e revela a cena nova ----------
-        mat.SetFloat("_Fill", 0f);   // modo buraco: transparente DENTRO do raio
-        mat.SetFloat("_Radius", 0f); // tela continua toda verde, sem emenda visível
-
-        for (float t = 0f; t < revelar; t += Time.unscaledDeltaTime)
+        var selecao = FindAnyObjectByType<SelecaoPersonagens>();
+        Parte cabeca = null, corpo = null;
+        if (peca != null && selecao != null && selecao.Cabeca != null && selecao.Corpo != null)
         {
-            float p = Mathf.SmoothStep(0f, 1f, t / revelar);
-            mat.SetFloat("_Radius", Mathf.Lerp(0f, raioMax, p));
+            cabeca = new Parte(this, peca, selecao.Cabeca);
+            corpo = new Parte(this, peca, selecao.Corpo);
+            peca.enabled = false;
+        }
 
-            // Sem tempo máximo definido, a peça some junto com o início da revelação.
-            if (float.IsPositiveInfinity(instanteDoFade) && grupo != null && sumir > 0f)
-                grupo.alpha = 1f - Mathf.Clamp01(t / sumir);
-            else
-                AtualizarFade(grupo, instanteDoFade, sumir);
-
+        iris.SetFloat("_Fill", 0f);
+        for (float t = Time.unscaledDeltaTime; t < revelar; t += Time.unscaledDeltaTime)
+        {
+            float p = t / revelar;
+            iris.SetFloat("_Radius", raio * p * (1f + p - p * p));
+            float ajuste = Mathf.SmoothStep(0f, 1f, p / 0.5f);
+            cabeca?.Ajustar(ajuste);
+            corpo?.Ajustar(ajuste);
+            if (cabeca == null && peca != null) peca.canvasRenderer.SetAlpha(1f - ajuste);
             yield return null;
         }
 
-        Destroy(mat);
-        Destroy(gameObject); // leva junto o canvas, o verde e a peça
+        cabeca?.Concluir();
+        corpo?.Concluir();
+        SceneManager.UnloadSceneAsync(origem);
+        Destroy(gameObject);
     }
 
-    /// <summary>Faz a peça sumir a partir de "instanteDoFade", mesmo com a animação ainda tocando.</summary>
-    private static void AtualizarFade(CanvasGroup grupo, float instanteDoFade, float duracao)
+    private float ConfigurarIris(Vector2 pouso)
     {
-        if (grupo == null || float.IsPositiveInfinity(instanteDoFade)) return;
-
-        float decorrido = Time.unscaledTime - instanteDoFade;
-        if (decorrido < 0f) return;
-
-        grupo.alpha = duracao > 0f ? 1f - Mathf.Clamp01(decorrido / duracao) : 0f;
+        Vector2 tela = new Vector2(Screen.width, Screen.height);
+        Vector2 centro = Vector2.one * 0.5f + pouso * canvas.scaleFactor / tela;
+        float aspecto = tela.x / tela.y;
+        iris.SetVector("_Center", new Vector4(centro.x, centro.y, 0f, 0f));
+        iris.SetFloat("_Aspect", aspecto);
+        Vector2 canto = Vector2.Max(centro, Vector2.one - centro);
+        canto.x *= aspecto;
+        return canto.magnitude + 0.025f;
     }
 
+    private static void Girar(RectTransform rt, Vector2 inicio, Vector2 tamanho, Vector2 pouso, float t)
+    {
+        float progresso = Mathf.SmoothStep(0f, 1f, t);
+        Vector2 centro = Vector2.Lerp(inicio, pouso, progresso);
+        centro.y += 220f * Mathf.Sin(Mathf.PI * progresso);
+        rt.localRotation = Quaternion.Euler(0f, 0f, -360f * progresso);
+        rt.anchoredPosition = centro;
+        // Comprime levemente a base no contato. O encaixe nas imagens reais
+        // da seleção completa a recuperação sem um quadro de espera.
+        float contato = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.88f, 1f, t));
+        rt.sizeDelta = Vector2.Lerp(tamanho, new Vector2(154f, 530f), progresso)
+            + new Vector2(5f, -18f) * contato;
+        rt.anchoredPosition -= Vector2.up * (9f * contato);
+    }
+
+    // Os sprites individuais e a peça inteira foram recortados da mesma arte.
+    // Os retângulos dos recortes permitem trocar as imagens sem mudar a silhueta.
+    private sealed class Parte
+    {
+        private readonly Image original, copia;
+        private readonly Vector2 inicio, tamanho, destino, tamanhoFinal;
+        private readonly Color corInicial;
+
+        public Parte(TransicaoCircular transicao, Image peca, Image alvo)
+        {
+            original = alvo;
+            copia = transicao.NovaImagem(alvo.name);
+            copia.sprite = alvo.sprite;
+            copia.raycastTarget = false;
+            corInicial = peca.color;
+            Rect baseSprite = peca.sprite.rect;
+            Rect recorte = alvo.sprite.rect;
+            Vector2 escala = peca.rectTransform.rect.size / baseSprite.size;
+            inicio = peca.rectTransform.anchoredPosition + (recorte.center - baseSprite.center) * escala;
+            tamanho = recorte.size * escala;
+
+            var raiz = alvo.canvas.rootCanvas;
+            Camera camera = raiz.renderMode == RenderMode.ScreenSpaceOverlay ? null : raiz.worldCamera;
+            RectTransform rt = alvo.rectTransform;
+            Vector2 Projetar(Vector2 ponto)
+            {
+                Vector2 pixel = RectTransformUtility.WorldToScreenPoint(camera, rt.TransformPoint(ponto));
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(
+                    (RectTransform)transicao.transform, pixel, null, out Vector2 local);
+                return local;
+            }
+
+            destino = Projetar(rt.rect.center);
+            tamanhoFinal = Projetar(rt.rect.max) - Projetar(rt.rect.min);
+            original.enabled = false;
+            Ajustar(0f);
+        }
+
+        public void Ajustar(float t)
+        {
+            copia.rectTransform.anchoredPosition = Vector2.Lerp(inicio, destino, t);
+            copia.rectTransform.sizeDelta = Vector2.Lerp(tamanho, tamanhoFinal, t);
+            copia.color = Color.Lerp(corInicial, original.color, t);
+        }
+
+        public void Concluir() => original.enabled = true;
+    }
+
+    private void OnDestroy()
+    {
+        if (iris != null) Destroy(iris);
+    }
 }

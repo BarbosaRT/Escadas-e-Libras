@@ -31,7 +31,7 @@ public class PecaJogador : MonoBehaviour
 
     [Header("Outline de turno")]
     [SerializeField] private Material materialContorno;
-    private Material[] materiaisOriginais;
+    private SpriteRenderer[] contornos;
 
     [Header("Movimento pelo tabuleiro")]
     [Tooltip("Tempo de cada passo (de uma casa para a seguinte).")]
@@ -144,19 +144,8 @@ public class PecaJogador : MonoBehaviour
         }
 
         PosicaoInicialDosPes = PosicaoDosPes();
-        GuardarMateriais();
     }
 
-    private void GuardarMateriais()
-    {
-        if (materialContorno != null && renderersCorpo != null)
-        {
-            materiaisOriginais = new Material[renderersCorpo.Length];
-            for (int i = 0; i < renderersCorpo.Length; i++)
-                if (renderersCorpo[i] is SpriteRenderer sprite)
-                    materiaisOriginais[i] = sprite.sharedMaterial;
-        }
-    }
     // ---------- Jogador / aparência ----------
 
     /// <summary>Liga esta peça a um jogador e aplica a cor dele.</summary>
@@ -183,18 +172,66 @@ public class PecaJogador : MonoBehaviour
             centroLocal = pesLocal + Vector3.up * (599f * escalaArte / 2);
         }
         else Pintar(renderersCorpo, jogador.UnityColor);
+        PrepararContornos();
         DefinirDestaque(false);
     }
 
     /// <summary>Liga/desliga o outline de "esta é a peça que deve ser movimentada".</summary>
     public void DefinirDestaque(bool ativo)
     {
-        if (materiaisOriginais == null) return;
+        if (contornos == null) return;
+        for (int i = 0; i < contornos.Length; i++)
+            if (contornos[i] != null) contornos[i].enabled = ativo && renderersCorpo[i].enabled;
+    }
+
+    // O desenho original fica acima de todas as silhuetas, inclusive onde
+    // acessórios e corpo se sobrepõem. A margem evita cortes nas malhas justas.
+    private void PrepararContornos()
+    {
+        if (materialContorno == null || renderersCorpo == null) return;
+        contornos ??= new SpriteRenderer[renderersCorpo.Length];
+        int ordem = int.MaxValue;
+        foreach (var parte in renderersCorpo)
+            if (parte != null) ordem = Mathf.Min(ordem, parte.sortingOrder);
+
         for (int i = 0; i < renderersCorpo.Length; i++)
         {
-            if (renderersCorpo[i] is SpriteRenderer sprite)
-                sprite.sharedMaterial = ativo ? materialContorno : materiaisOriginais[i];
+            if (!(renderersCorpo[i] is SpriteRenderer parte) || !parte.enabled || parte.sprite == null) continue;
+            var borda = contornos[i];
+            if (borda == null)
+            {
+                borda = new GameObject("Contorno").AddComponent<SpriteRenderer>();
+                contornos[i] = borda;
+                borda.gameObject.layer = parte.gameObject.layer;
+                borda.transform.SetParent(parte.transform, false);
+                borda.sharedMaterial = materialContorno;
+            }
+            else Destroy(borda.sprite);
+
+            var sprite = parte.sprite;
+            var textura = sprite.texture;
+            var r = sprite.rect;
+            const float margem = 160f;
+            var area = Rect.MinMaxRect(Mathf.Max(0, r.xMin - margem), Mathf.Max(0, r.yMin - margem),
+                Mathf.Min(textura.width, r.xMax + margem), Mathf.Min(textura.height, r.yMax + margem));
+            Vector2 pivot = (r.min + sprite.pivot - area.min) / area.size;
+            borda.sprite = Sprite.Create(textura, area, pivot, sprite.pixelsPerUnit, 0, SpriteMeshType.FullRect);
+            borda.flipX = parte.flipX;
+            borda.flipY = parte.flipY;
+            borda.sortingLayerID = parte.sortingLayerID;
+            borda.sortingOrder = ordem - 1;
+            bloco.Clear();
+            bloco.SetVector("_Recorte", new Vector4(r.xMin / textura.width, r.yMin / textura.height,
+                r.xMax / textura.width, r.yMax / textura.height));
+            borda.SetPropertyBlock(bloco);
         }
+    }
+
+    private void OnDestroy()
+    {
+        if (contornos == null) return;
+        foreach (var borda in contornos)
+            if (borda != null && borda.sprite != null) Destroy(borda.sprite);
     }
     // ---------- Posição dos pés ----------
 
@@ -245,7 +282,8 @@ public class PecaJogador : MonoBehaviour
     /// "aoIniciarPasso" e "aoChegar" recebem o índice (0, 1, 2...) do passo.
     /// Use com "yield return".
     /// </summary>
-    public IEnumerator CaminharPor(IReadOnlyList<Vector3> destinos, Action<int> aoChegar = null, Action<int> aoIniciarPasso = null)
+    public IEnumerator CaminharPor(IReadOnlyList<Vector3> destinos, Action<int> aoChegar = null,
+        Action<int> aoIniciarPasso = null, bool chegadaFinal = false)
     {
         PararDeslize();
 
@@ -275,6 +313,8 @@ public class PecaJogador : MonoBehaviour
             TocarPasso();
             aoChegar?.Invoke(i);
 
+            // No último pouso vencedor, o primeiro pulo de comemoração substitui o balanço.
+            if (chegadaFinal && i == destinos.Count - 1) yield break;
             if (pausaEntrePassos > 0f) yield return new WaitForSeconds(pausaEntrePassos);
         }
 

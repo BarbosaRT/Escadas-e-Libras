@@ -59,6 +59,9 @@ public class SelecaoPersonagens : MonoBehaviour
     private readonly string[] nomes = { "", "" };
     private readonly int[] corEscolhida = { 0, 1 }; // índice em "opcoes" de cada jogador
 
+    internal Image Cabeca => cabeca;
+    internal Image Corpo => corpos[visuais[etapa].corpo];
+
     private void Awake()
     {
         if (campoNome != null)

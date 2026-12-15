@@ -260,7 +260,7 @@ public class Tabuleiro : MonoBehaviour
     /// Faz a peça do jogador caminhar pelas casas selecionadas e atualiza jogador.casaAtual.
     /// Use com "yield return".
     /// </summary>
-    public IEnumerator ExecutarMovimento(Jogador jogador)
+    public IEnumerator ExecutarMovimento(Jogador jogador, bool chegadaFinal = false)
     {
         SelecaoAtiva = false; // trava novos toques
 
@@ -296,7 +296,7 @@ public class Tabuleiro : MonoBehaviour
 
                     // Quem está na casa para onde ela vai abre espaço (vale para casas de passagem também).
                     ReposicionarOcupantes(casaDeEntrada, null, jogador);
-                });
+                }, chegadaFinal: chegadaFinal);
         }
 
         jogador.casaAtual = origem + quantidade;
@@ -499,7 +499,7 @@ public class Tabuleiro : MonoBehaviour
     /// brilhinho, e a peça sobe pulando por ela, avançando de 1 a 3 casas (sorteio uniforme).
     /// Use com "yield return", depois de ExecutarMovimento.
     /// </summary>
-    public IEnumerator ExecutarEscada(Jogador jogador)
+    public IEnumerator ExecutarEscada(Jogador jogador, Action aoGarantirVitoria = null)
     {
         PecaJogador peca = jogador.peca;
         if (peca == null) yield break;
@@ -515,6 +515,8 @@ public class Tabuleiro : MonoBehaviour
 
         int avanco = UnityEngine.Random.Range(1, maximo + 1); // 1, 2 ou 3 com a mesma chance
         int casaDestino = origem + avanco;
+        bool chegadaFinal = casaDestino == CasaFinal;
+        if (chegadaFinal) aoGarantirVitoria?.Invoke();
 
         Vector3 pesInicio = peca.PosicaoDosPes();
         Vector3 pesFim = PosicaoDeRepouso(jogador, casaDestino, null, jogador);
@@ -546,7 +548,7 @@ public class Tabuleiro : MonoBehaviour
             {
                 if (passo == 0) ReposicionarOcupantes(origem, jogador, null);                 // quem ficou volta ao centro
                 if (passo == avanco - 1) ReposicionarOcupantes(casaDestino, null, jogador);   // quem está no destino abre espaço
-            });
+            }, chegadaFinal: chegadaFinal);
 
         jogador.casaAtual = casaDestino;
         escada.Desfazer();

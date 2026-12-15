@@ -145,7 +145,44 @@ public class GameManager : MonoBehaviour
     [SerializeField] private AudioClip musicaVitoria, efeitoVitoria;
     [SerializeField] private UnityEngine.Audio.AudioMixerGroup grupoEfeito;
     private AudioSource fonteEfeito;
+    [SerializeField] private AudioClip segundaMusica;
+    [SerializeField, Min(0.05f)] private float duracaoFade = 0.85f;
     private AudioClip temaPartida;
+    private AudioSource fonteVitoria;
+    private float volumeMusica;
+    private float progressoFade;
+    private bool emVitoria;
+
+    private void AnteciparVitoria()
+    {
+        if (emVitoria) return;
+        emVitoria = true;
+        progressoFade = 0f;
+        fonteVitoria.volume = 0f;
+        fonteVitoria.Play();
+    }
+
+    // A troca de estado em DeclararVencedor interrompe as corrotinas de jogada.
+    // O fade continua até o fim, mesmo quando falta só uma casa.
+    private void Update()
+    {
+        if (fonteVitoria == null || AudioListener.pause) return;
+        if (emVitoria)
+        {
+            if (progressoFade >= 1f) return;
+            progressoFade = Mathf.MoveTowards(progressoFade, 1f, Time.unscaledDeltaTime / duracaoFade);
+            float angulo = progressoFade * Mathf.PI * 0.5f;
+            musicaPartida.volume = volumeMusica * Mathf.Max(0f, Mathf.Cos(angulo));
+            fonteVitoria.volume = volumeMusica * Mathf.Sin(angulo);
+            if (progressoFade >= 1f) musicaPartida.Stop();
+        }
+        else if (!musicaPartida.isPlaying && musicaPartida.isActiveAndEnabled)
+        {
+            musicaPartida.clip = musicaPartida.clip == temaPartida && segundaMusica != null
+                ? segundaMusica : temaPartida;
+            musicaPartida.Play();
+        }
+    }
 
     private void Start()
     {
@@ -159,6 +196,16 @@ public class GameManager : MonoBehaviour
         }
 
         temaPartida = musicaPartida.clip;
+        volumeMusica = musicaPartida.volume;
+        musicaPartida.loop = false;
+        segundaMusica?.LoadAudioData();
+        musicaVitoria.LoadAudioData();
+        efeitoVitoria.LoadAudioData();
+        fonteVitoria = gameObject.AddComponent<AudioSource>();
+        fonteVitoria.playOnAwake = false;
+        fonteVitoria.outputAudioMixerGroup = musicaPartida.outputAudioMixerGroup;
+        fonteVitoria.loop = true;
+        fonteVitoria.clip = musicaVitoria;
         fonteEfeito = gameObject.AddComponent<AudioSource>();
         fonteEfeito.playOnAwake = false;
         fonteEfeito.outputAudioMixerGroup = grupoEfeito;
@@ -181,8 +228,11 @@ public class GameManager : MonoBehaviour
         StopAllCoroutines();
         rotinaEsconderRoleta = null;
 
-        if (Estado == EstadoPartida.FimDeJogo)
+        if (emVitoria)
         {
+            emVitoria = false;
+            fonteVitoria.Stop();
+            musicaPartida.volume = volumeMusica;
             fonteEfeito.Stop();
             musicaPartida.Stop();
             musicaPartida.clip = temaPartida;
@@ -262,11 +312,8 @@ public class GameManager : MonoBehaviour
         if (botaoConfirmar != null) botaoConfirmar.gameObject.SetActive(false);
         StartCoroutine(painelRoleta.Esconder());
 
-        musicaPartida.Stop();
-        musicaPartida.clip = musicaVitoria;
-        double inicio = AudioSettings.dspTime + 0.05;
-        musicaPartida.PlayScheduled(inicio);
-        fonteEfeito.PlayScheduled(inicio);
+        AnteciparVitoria();
+        fonteEfeito.Play();
         OnVitoria?.Invoke(vencedor);
     }
 
@@ -398,7 +445,9 @@ public class GameManager : MonoBehaviour
         // Libera a visão do tabuleiro enquanto a peça anda.
         StartCoroutine(painelRoleta.Esconder());
 
-        yield return tabuleiro.ExecutarMovimento(jogador);
+        bool chegadaFinal = acertou && casaCerta == tabuleiro.CasaFinal;
+        if (chegadaFinal) AnteciparVitoria();
+        yield return tabuleiro.ExecutarMovimento(jogador, chegadaFinal);
 
         // Errou a quantidade: a mola surge sob a peça e a lança para trás (GDD 2.7.2).
         if (!acertou)
@@ -408,7 +457,7 @@ public class GameManager : MonoBehaviour
         // Acertou: 10% de chance de surgir uma escada (GDD 2.2.1), a não ser que já tenha chegado ao fim.
         else if (jogador.casaAtual < tabuleiro.CasaFinal && UnityEngine.Random.value < chanceDeEscada)
         {
-            yield return tabuleiro.ExecutarEscada(jogador);
+            yield return tabuleiro.ExecutarEscada(jogador, AnteciparVitoria);
         }
 
         // Onde quer que a peça tenha parado (movimento, escada ou lançamento do erro), se a casa tem

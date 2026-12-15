@@ -3,7 +3,8 @@ Shader "Libras/ContornoTurno"
     Properties
     {
         [PerRendererData] _MainTex ("Sprite", 2D) = "white" {}
-        _Width ("Espessura em pixels de tela", Range(0,8)) = 3
+        _Width ("Espessura na largura de referência (1080)", Range(0,8)) = 3
+        [PerRendererData] _Recorte ("Limites do sprite", Vector) = (0,0,1,1)
     }
     SubShader
     {
@@ -32,6 +33,7 @@ Shader "Libras/ContornoTurno"
             #include "Packages/com.unity.render-pipelines.universal/Shaders/2D/Include/2DCommon.hlsl"
             CBUFFER_START(UnityPerMaterial)
                 float _Width;
+                float4 _Recorte;
             CBUFFER_END
 
             Varyings Vert(Attributes input)
@@ -45,24 +47,25 @@ Shader "Libras/ContornoTurno"
 
             half AlphaAt(float2 uv)
             {
-                return SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).a;
+                float2 dentro = step(_Recorte.xy, uv) * step(uv, _Recorte.zw);
+                return SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).a * dentro.x * dentro.y;
             }
 
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 uv = input.uv;
-                half4 body = CommonUnlitFragment(input, input.color);
-                // Sample inward from the silhouette, including on tight sprite meshes.
-                float2 x = ddx(uv) * _Width;
-                float2 y = ddy(uv) * _Width;
-                float2 a = (x + y) * 0.707107;
-                float2 b = (x - y) * 0.707107;
-                half inside = min(AlphaAt(uv+x), AlphaAt(uv-x));
-                inside = min(inside, min(AlphaAt(uv+y), AlphaAt(uv-y)));
-                inside = min(inside, min(AlphaAt(uv+a), AlphaAt(uv-a)));
-                inside = min(inside, min(AlphaAt(uv+b), AlphaAt(uv-b)));
-                body.rgb *= smoothstep(0.15h, 0.85h, inside);
-                return body;
+                float largura = _Width * min(1.0, _ScreenParams.x / 1080.0);
+                float2 x = ddx(uv) * largura;
+                float2 y = ddy(uv) * largura;
+                half cobertura = AlphaAt(uv);
+                // A dilatação ocupa só a camada de trás. Não escurece a arte da frente.
+                [unroll] for (int i = 0; i < 16; i++)
+                {
+                    float angulo = i * (TWO_PI / 16.0);
+                    float2 delta = x * cos(angulo) + y * sin(angulo);
+                    cobertura = max(cobertura, AlphaAt(uv + delta));
+                }
+                return half4(0, 0, 0, cobertura * input.color.a);
             }
             ENDHLSL
         }

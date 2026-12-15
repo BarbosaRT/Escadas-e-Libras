@@ -4756,17 +4756,14 @@ MonoBehaviour:
   botaoJogar: {fileID: 71195893}
   animador: {fileID: 1787550248}
   estadoDoPulo: jump
-  duracaoPadraoDoPulo: 0.8
+  preparacao: 0.8
+  duracaoGiro: 0.72
+  pouso: {x: -6, y: 200}
   materialIris: {fileID: 2100000, guid: 62113d972bc9b4d40b4f4ff99d33626a, type: 2}
   corDaTransicao: {r: 0.18039216, g: 0.49019608, b: 0.19607843, a: 1}
   cenaDestino: "Sele\xE7\xE3o"
-  atrasoDaTransicao: 1.5
-  duracaoCobrir: 0.5
-  duracaoRevelar: 0.1
-  duracaoSumirPersonagem: 0.2
-  centrarNoPersonagem: 0
-  momentoDeCarregarCena: 1
-  tempoMaximoDaAnimacao: 3
+  duracaoCobrir: 0.53
+  duracaoRevelar: 0.62
 --- !u!1 &465134250
 GameObject:
   m_ObjectHideFlags: 0
